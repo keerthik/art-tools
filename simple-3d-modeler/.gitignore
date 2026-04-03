@@ -1,0 +1,16 @@
+# Project-specific ignores
+*.fbx
+*.obj
+*.stl
+*.glb
+*.gltf
+*.ply
+*.dae
+!tests/fixtures/*
+
+# Exported/generated assets
+exports/
+output/
+
+# Requirements lock (if using pip-tools or similar)
+*.lock
