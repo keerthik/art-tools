@@ -1,0 +1,220 @@
+"""VS Code-style keybinding system.
+
+Keybindings are stored in a JSON file as an array of binding objects:
+
+    [
+        { "key": "ctrl+o",       "command": "file.open" },
+        { "key": "mouse.left",   "command": "viewport.orbit" },
+        { "key": "shift+mouse.left", "command": "viewport.pan" }
+    ]
+
+Multiple bindings may map to the same command (alternative combos).
+A "when" field is reserved for future context-based conditions.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence
+
+
+# --- Default keybindings ---
+
+DEFAULT_KEYBINDINGS = [
+    {"key": "ctrl+o", "command": "file.open"},
+    {"key": "ctrl+q", "command": "file.quit"},
+    {"key": "mouse.left", "command": "viewport.orbit"},
+    {"key": "mouse.right", "command": "viewport.pan"},
+    {"key": "mouse.middle", "command": "viewport.zoom"},
+]
+
+# --- Key / modifier parsing ---
+
+_MODIFIER_MAP = {
+    "ctrl": Qt.KeyboardModifier.ControlModifier,
+    "shift": Qt.KeyboardModifier.ShiftModifier,
+    "alt": Qt.KeyboardModifier.AltModifier,
+    "meta": Qt.KeyboardModifier.MetaModifier,
+}
+
+_MOUSE_BUTTON_MAP = {
+    "mouse.left": Qt.MouseButton.LeftButton,
+    "mouse.right": Qt.MouseButton.RightButton,
+    "mouse.middle": Qt.MouseButton.MiddleButton,
+}
+
+_QT_KEY_MAP: dict[str, Qt.Key] = {}
+
+
+def _build_qt_key_map():
+    """Lazily build a lowercase name -> Qt.Key lookup."""
+    if _QT_KEY_MAP:
+        return
+    for attr in dir(Qt.Key):
+        if attr.startswith("Key_"):
+            name = attr[4:].lower()
+            _QT_KEY_MAP[name] = getattr(Qt.Key, attr)
+
+
+@dataclass
+class ParsedBinding:
+    """A single parsed keybinding entry."""
+    command: str
+    modifiers: Qt.KeyboardModifier
+    key: Qt.Key | None = None
+    mouse_button: Qt.MouseButton | None = None
+
+    @property
+    def is_mouse(self) -> bool:
+        return self.mouse_button is not None
+
+
+def parse_key_string(key_str: str) -> tuple[Qt.KeyboardModifier, Qt.Key | None, Qt.MouseButton | None]:
+    """Parse a VS Code-style key string into Qt modifiers + key/button.
+
+    Examples: "ctrl+o", "shift+mouse.left", "mouse.middle", "ctrl+shift+s"
+    """
+    _build_qt_key_map()
+    parts = [p.strip().lower() for p in key_str.split("+")]
+    modifiers = Qt.KeyboardModifier(0)
+    key = None
+    mouse_button = None
+
+    for part in parts:
+        if part in _MODIFIER_MAP:
+            modifiers |= _MODIFIER_MAP[part]
+        elif part in _MOUSE_BUTTON_MAP:
+            mouse_button = _MOUSE_BUTTON_MAP[part]
+        elif part.startswith("mouse."):
+            # Rejoin in case it was split oddly
+            full = part
+            if full in _MOUSE_BUTTON_MAP:
+                mouse_button = _MOUSE_BUTTON_MAP[full]
+        else:
+            key = _QT_KEY_MAP.get(part)
+
+    return modifiers, key, mouse_button
+
+
+# --- InputManager ---
+
+class InputManager:
+    """Manages keybindings loaded from a JSON config file."""
+
+    def __init__(self, config_path: str | Path | None = None):
+        if config_path is None:
+            config_path = Path(__file__).parent / "keybindings.json"
+        self._config_path = Path(config_path)
+        self._bindings: list[ParsedBinding] = []
+        self._raw: list[dict] = []
+        self._callbacks: dict[str, list[callable]] = {}
+        self._load()
+
+    @property
+    def config_path(self) -> Path:
+        return self._config_path
+
+    # --- Loading ---
+
+    def _load(self):
+        if self._config_path.exists():
+            with open(self._config_path, "r") as f:
+                self._raw = json.load(f)
+        else:
+            self._raw = list(DEFAULT_KEYBINDINGS)
+            self._save()
+
+        self._bindings.clear()
+        for entry in self._raw:
+            key_str = entry.get("key", "")
+            command = entry.get("command", "")
+            if not key_str or not command:
+                continue
+            mods, key, btn = parse_key_string(key_str)
+            self._bindings.append(ParsedBinding(
+                command=command,
+                modifiers=mods,
+                key=key,
+                mouse_button=btn,
+            ))
+
+    def _save(self):
+        self._config_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self._config_path, "w") as f:
+            json.dump(self._raw, f, indent=4)
+
+    def reload(self):
+        """Reload bindings from disk."""
+        self._load()
+
+    # --- Callback registration ---
+
+    def register(self, command: str, callback: callable):
+        """Register a callback for a command string."""
+        self._callbacks.setdefault(command, []).append(callback)
+
+    # --- Input matching ---
+
+    def command_for_key(self, key: Qt.Key, modifiers: Qt.KeyboardModifier) -> str | None:
+        """Return the command string for a keyboard key press, or None."""
+        for b in self._bindings:
+            if not b.is_mouse and b.key == key and b.modifiers == modifiers:
+                return b.command
+        return None
+
+    def command_for_mouse(self, button: Qt.MouseButton, modifiers: Qt.KeyboardModifier = Qt.KeyboardModifier(0)) -> str | None:
+        """Return the command string for a mouse button, or None."""
+        # Try modifier-specific bindings first, then plain button
+        for b in self._bindings:
+            if b.is_mouse and b.mouse_button == button and b.modifiers == modifiers:
+                return b.command
+        if modifiers != Qt.KeyboardModifier(0):
+            for b in self._bindings:
+                if b.is_mouse and b.mouse_button == button and b.modifiers == Qt.KeyboardModifier(0):
+                    return b.command
+        return None
+
+    def fire(self, command: str):
+        """Invoke all callbacks registered for a command."""
+        for cb in self._callbacks.get(command, []):
+            cb()
+
+    def try_key(self, key: Qt.Key, modifiers: Qt.KeyboardModifier) -> bool:
+        """Match a key event and fire callbacks. Returns True if handled."""
+        cmd = self.command_for_key(key, modifiers)
+        if cmd:
+            self.fire(cmd)
+            return True
+        return False
+
+    # --- Config editing ---
+
+    def open_config_in_editor(self):
+        """Open the keybindings JSON file in the system default editor."""
+        path = str(self._config_path)
+        if sys.platform == "win32":
+            os.startfile(path)
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", path])
+        else:
+            subprocess.Popen(["xdg-open", path])
+
+    # --- Introspection ---
+
+    def bindings_for_command(self, command: str) -> list[str]:
+        """Return all key strings bound to a command."""
+        return [
+            entry["key"] for entry in self._raw
+            if entry.get("command") == command
+        ]
+
+    def all_commands(self) -> list[str]:
+        """Return a sorted list of all bound command strings."""
+        return sorted({b.command for b in self._bindings})
