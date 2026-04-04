@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication, QMainWindow
 from console import Console
 from dock_system import DockManager, make_placeholder
 from input_manager import InputManager
+from preferences import PreferenceManager
 from viewport import Viewport
 from workspace import Workspace
 
@@ -22,11 +23,13 @@ class MainWindow(QMainWindow):
         # Shared services
         self.workspace = Workspace()
         self.input_manager = InputManager()
+        self.prefs = PreferenceManager()
 
         # Central 3D viewport
         self.viewport = Viewport(
             input_manager=self.input_manager,
             workspace=self.workspace,
+            prefs=self.prefs,
         )
         self.setCentralWidget(self.viewport)
 
@@ -49,6 +52,10 @@ class MainWindow(QMainWindow):
         keybindings_action = QAction("Keybindings...", self)
         keybindings_action.triggered.connect(self.input_manager.open_config_in_editor)
         file_menu.addAction(keybindings_action)
+
+        prefs_action = QAction("Preferences...", self)
+        prefs_action.triggered.connect(self.prefs.open_in_editor)
+        file_menu.addAction(prefs_action)
 
         file_menu.addSeparator()
 
