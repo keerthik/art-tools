@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication, QMainWindow
 from dock_system import DockManager, make_placeholder
 from input_manager import InputManager
 from viewport import Viewport
+from workspace import Workspace
 
 
 class MainWindow(QMainWindow):
@@ -17,11 +18,15 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Simple 3D Modeler")
         self.resize(1280, 800)
 
-        # Shared input manager
+        # Shared services
+        self.workspace = Workspace()
         self.input_manager = InputManager()
 
         # Central 3D viewport
-        self.viewport = Viewport(input_manager=self.input_manager)
+        self.viewport = Viewport(
+            input_manager=self.input_manager,
+            workspace=self.workspace,
+        )
         self.setCentralWidget(self.viewport)
 
         # Register keyboard commands
@@ -85,6 +90,20 @@ class MainWindow(QMainWindow):
         view_menu = self.menuBar().addMenu("View")
         for panel in self.docks.panels.values():
             view_menu.addAction(panel.toggleViewAction())
+
+        # Restore workspace (layout + last file)
+        self.workspace.restore_layout(self)
+        last_file = self.workspace.last_file
+        if last_file:
+            try:
+                self.viewport.load_mesh(last_file)
+            except Exception:
+                pass
+
+    def closeEvent(self, event):
+        self.workspace.save_layout(self)
+        self.workspace.save()
+        super().closeEvent(event)
 
 
 def main():
