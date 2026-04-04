@@ -25,7 +25,7 @@ from OpenGL.GLU import gluPerspective
 
 from FileInterfaces import get_all_supports, get_supported_extensions
 from FileInterfaces.base import FileFormatSupport, MeshData
-from blunder_widget import BlunderWidget
+from blunder_widget import BlunderMixin
 from input_manager import InputManager
 from workspace import Workspace
 
@@ -62,7 +62,7 @@ class Camera:
         self.distance = max(0.1, min(500.0, self.distance))
 
 
-class Viewport(BlunderWidget, QOpenGLWidget):
+class Viewport(BlunderMixin, QOpenGLWidget):
     """OpenGL 3D viewport with mouse orbit/pan/zoom and mesh display."""
 
     blunder_name = "Viewport"
