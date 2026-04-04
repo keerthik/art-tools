@@ -1,0 +1,45 @@
+{
+    "modifiers": [
+        "ctrl",
+        "shift",
+        "alt",
+        "meta"
+    ],
+    "mouse_buttons": [
+        "mouse.left",
+        "mouse.right",
+        "mouse.middle",
+        "mouse.scroll"
+    ],
+    "mouse_axes": [
+        "mouse.x",
+        "mouse.y"
+    ],
+    "special_keys": [
+        "escape",
+        "tab",
+        "backspace",
+        "return",
+        "enter",
+        "space",
+        "delete",
+        "insert",
+        "home",
+        "end",
+        "pageup",
+        "pagedown",
+        "up",
+        "down",
+        "left",
+        "right"
+    ],
+    "function_keys": [
+        "f1", "f2", "f3", "f4", "f5", "f6",
+        "f7", "f8", "f9", "f10", "f11", "f12"
+    ],
+    "notes": {
+        "combining": "Combine with + separator: ctrl+shift+o, alt+mouse.left",
+        "scale": "Use mouse.x and mouse.y in the 'scale' array to map mouse movement axes to an action",
+        "alphanumeric": "Single letter (a-z) and digit (0-9) keys are also valid but not listed here"
+    }
+}
