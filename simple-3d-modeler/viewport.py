@@ -156,15 +156,16 @@ class Viewport(QOpenGLWidget):
         glEnable(GL_LIGHTING)
 
     def _draw_mesh(self):
-        """Render the loaded mesh."""
+        """Render the loaded mesh as an unlit solid."""
         md = self._mesh_data
+        glDisable(GL_LIGHTING)
         glColor3f(0.7, 0.7, 0.75)
         glBegin(GL_TRIANGLES)
         for face in md.faces:
             for idx in face:
-                glNormal3fv(md.normals[idx])
                 glVertex3fv(md.vertices[idx])
         glEnd()
+        glEnable(GL_LIGHTING)
 
     def _draw_supported_formats(self):
         """Draw supported file format list as 2D text overlay."""
