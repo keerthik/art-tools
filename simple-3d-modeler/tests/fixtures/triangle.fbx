@@ -1,0 +1,32 @@
+; FBX 7.4.0 project file
+; Minimal ASCII FBX with a single triangle mesh
+FBXHeaderExtension:  {
+    FBXHeaderVersion: 1003
+    FBXVersion: 7400
+}
+Definitions:  {
+    Version: 100
+    Count: 2
+    ObjectType: "Model" {
+        Count: 1
+    }
+    ObjectType: "Geometry" {
+        Count: 1
+    }
+}
+Objects:  {
+    Geometry: 1, "Geometry::TriangleMesh", "Mesh" {
+        Vertices: *9 {
+            a: 0,0,0,1,0,0,0,1,0
+        }
+        PolygonVertexIndex: *3 {
+            a: 0,1,-3
+        }
+    }
+    Model: 2, "Model::Triangle", "Mesh" {
+    }
+}
+Connections:  {
+    C: "OO",1,2
+    C: "OO",2,0
+}
