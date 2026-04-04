@@ -3,10 +3,11 @@
 import sys
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QMainWindow
 
 from dock_system import DockManager, make_placeholder
+from input_manager import InputManager
 from viewport import Viewport
 
 
@@ -16,16 +17,41 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Simple 3D Modeler")
         self.resize(1280, 800)
 
+        # Shared input manager
+        self.input_manager = InputManager()
+
         # Central 3D viewport
-        self.viewport = Viewport()
+        self.viewport = Viewport(input_manager=self.input_manager)
         self.setCentralWidget(self.viewport)
+
+        # Register keyboard commands
+        self.input_manager.register("file.open", self.viewport.open_file_dialog)
+        self.input_manager.register("file.quit", self.close)
 
         # File menu
         file_menu = self.menuBar().addMenu("File")
+
         open_action = QAction("Open Model...", self)
-        open_action.setShortcut(QKeySequence.StandardKey.Open)
+        open_keys = self.input_manager.bindings_for_command("file.open")
+        if open_keys:
+            open_action.setShortcut(open_keys[0])
         open_action.triggered.connect(self.viewport.open_file_dialog)
         file_menu.addAction(open_action)
+
+        file_menu.addSeparator()
+
+        keybindings_action = QAction("Keybindings...", self)
+        keybindings_action.triggered.connect(self.input_manager.open_config_in_editor)
+        file_menu.addAction(keybindings_action)
+
+        file_menu.addSeparator()
+
+        quit_action = QAction("Quit", self)
+        quit_keys = self.input_manager.bindings_for_command("file.quit")
+        if quit_keys:
+            quit_action.setShortcut(quit_keys[0])
+        quit_action.triggered.connect(self.close)
+        file_menu.addAction(quit_action)
 
         # Dock manager
         self.docks = DockManager(self)
