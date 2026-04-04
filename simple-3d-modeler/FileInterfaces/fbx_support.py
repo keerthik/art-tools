@@ -24,6 +24,10 @@ class FbxSupport(FileFormatSupport):
         vert_offset = 0
 
         for mesh in scene.meshes:
+            # Build lookup: index -> Vec3 position
+            pos_values = mesh.vertex_position.values
+            pos_indices = mesh.vertex_position.indices
+
             num_tris = sum(face.num_indices - 2 for face in mesh.faces)
             tri_indices = np.zeros(num_tris * 3, dtype=np.int32)
             idx = 0
@@ -36,9 +40,11 @@ class FbxSupport(FileFormatSupport):
                     tri_indices[idx + 2] = face.index_begin + t + 2
                     idx += 3
 
-            # Extract positions via the index buffer
+            # Resolve positions through the indirection table
             positions = np.array(
-                [[mesh.vertex_position[i].x, mesh.vertex_position[i].y, mesh.vertex_position[i].z]
+                [[pos_values[pos_indices[i]].x,
+                  pos_values[pos_indices[i]].y,
+                  pos_values[pos_indices[i]].z]
                  for i in tri_indices],
                 dtype=np.float32,
             )
