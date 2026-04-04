@@ -13,7 +13,9 @@
     ],
     "mouse_axes": [
         "mouse.x",
-        "mouse.y"
+        "mouse.y",
+        "mouse.scroll_x",
+        "mouse.scroll_y"
     ],
     "special_keys": [
         "escape",
@@ -39,7 +41,7 @@
     ],
     "notes": {
         "combining": "Combine with + separator: ctrl+shift+o, alt+mouse.left",
-        "scale": "Use mouse.x and mouse.y in the 'scale' array to map mouse movement axes to an action",
+        "scale": "Use mouse.x/mouse.y for drag axes, mouse.scroll_x/mouse.scroll_y for scroll wheel axes",
         "alphanumeric": "Single letter (a-z) and digit (0-9) keys are also valid but not listed here"
     }
 }
