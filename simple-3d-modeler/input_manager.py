@@ -32,7 +32,7 @@ DEFAULT_KEYBINDINGS = [
     {"key": "ctrl+q", "command": "file.quit"},
     {"key": "mouse.left", "command": "viewport.orbit", "scale": ["mouse.x", "mouse.y"]},
     {"key": "mouse.right", "command": "viewport.pan", "scale": ["mouse.x"]},
-    {"key": "mouse.middle", "command": "viewport.zoom", "scale": ["mouse.y"]},
+    {"key": "mouse.scroll", "command": "viewport.zoom", "scale": ["mouse.scroll_y"]},
 ]
 
 # --- Key / modifier parsing ---
