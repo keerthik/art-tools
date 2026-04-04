@@ -2,6 +2,11 @@
 
 Uses blender-asset-tracer (official Blender Foundation library) to parse
 .blend files and extract mesh geometry from the DNA structure.
+
+Supports three Blender eras:
+- Blender 4.x+: vert_positions, corner_verts, face_offsets
+- Blender 2.8-3.x: mvert, mloop, mpoly pointers
+- Blender 2.7x and older: mvert, mface pointers
 """
 
 import struct
@@ -61,84 +66,164 @@ class BlendSupport(FileFormatSupport):
         return MeshData(vertices=vertices, normals=normals, faces=faces)
 
     def _extract_mesh(self, bf: BlendFile, mesh_block):
-        """Extract vertices and triangulated faces from a Mesh DNA block."""
-        try:
-            return self._extract_mesh_modern(bf, mesh_block)
-        except (KeyError, struct.error):
-            pass
-        try:
-            return self._extract_mesh_legacy(bf, mesh_block)
-        except (KeyError, struct.error):
-            pass
+        """Extract vertices and triangulated faces from a Mesh DNA block.
+
+        Tries each Blender era format in order from newest to oldest.
+        """
+        extractors = [
+            self._extract_v4,      # Blender 4.x+
+            self._extract_mpoly,   # Blender 2.8-3.x
+            self._extract_mface,   # Blender 2.7x and older
+        ]
+        for extractor in extractors:
+            try:
+                result = extractor(bf, mesh_block)
+                if result[0] is not None:
+                    return result
+            except (KeyError, AttributeError, struct.error, TypeError):
+                continue
         return None, None
 
-    def _extract_mesh_modern(self, bf: BlendFile, mesh_block):
-        """Extract from Blender 3.x+ format using position attributes."""
-        totvert = mesh_block.get(b"totvert")
-        totloop = mesh_block.get(b"totpoly")
+    def _read_verts_from_mvert(self, mesh_block, totvert):
+        """Read vertex positions from the mvert pointer (Blender <= 3.x)."""
+        vert_block = mesh_block.get_pointer(b"mvert")
+        if vert_block is None:
+            return None
+        vertices = np.zeros((totvert, 3), dtype=np.float32)
+        stride = vert_block.dna_type.size
+        base = vert_block.abs_offset
+        for i in range(totvert):
+            vert_block.file_offset = base + i * stride
+            vertices[i] = vert_block.get(b"co")
+        return vertices
 
-        if totvert == 0:
+    def _read_verts_from_positions(self, bf: BlendFile, mesh_block, totvert):
+        """Read vertex positions from vert_positions pointer (Blender 4.x+).
+
+        vert_positions points to a raw float[3] array, not a DNA struct.
+        """
+        ptr_block = mesh_block.get_pointer(b"vert_positions")
+        if ptr_block is None:
+            return None
+        # The block's raw data is totvert * 3 floats
+        data = ptr_block.raw_data()
+        vertices = np.frombuffer(data, dtype="<f4", count=totvert * 3)
+        return vertices.reshape((totvert, 3)).copy()
+
+    def _extract_v4(self, bf: BlendFile, mesh_block):
+        """Blender 4.x+: vert_positions, corner_verts, face_offsets."""
+        totvert = mesh_block.get(b"totvert")
+        totpoly = mesh_block.get(b"faces_num") if mesh_block.has_field(b"faces_num") else mesh_block.get(b"totpoly")
+        totloop = mesh_block.get(b"totloop")
+
+        if totvert == 0 or totpoly == 0:
             return None, None
 
-        # Read vertices from MVert array
-        vert_block = mesh_block.get_pointer(b"mvert")
-        vertices = np.zeros((totvert, 3), dtype=np.float32)
-        for i in range(totvert):
-            vert_block.file_offset = vert_block.abs_offset + i * vert_block.dna_type.size
-            co = vert_block.get(b"co")
-            vertices[i] = co
+        vertices = self._read_verts_from_positions(bf, mesh_block, totvert)
+        if vertices is None:
+            raise KeyError("vert_positions")
 
-        # Read faces (MLoop + MPoly)
-        loop_block = mesh_block.get_pointer(b"mloop")
-        poly_block = mesh_block.get_pointer(b"mpoly")
+        # corner_verts: int array of length totloop
+        corner_block = mesh_block.get_pointer(b"corner_verts")
+        if corner_block is None:
+            raise KeyError("corner_verts")
+        corner_data = corner_block.raw_data()
+        corner_verts = np.frombuffer(corner_data, dtype="<i4", count=totloop)
 
-        totpoly = mesh_block.get(b"totpoly")
-        loop_size = loop_block.dna_type.size
-        poly_size = poly_block.dna_type.size
+        # face_offsets: int array of length totpoly (start index into corner_verts)
+        # In Blender 4.x this is poly_offset_indices or face_offset_indices
+        offsets_block = None
+        for field_name in (b"face_offset_indices", b"poly_offset_indices", b"poly_offsets"):
+            if mesh_block.has_field(field_name):
+                offsets_block = mesh_block.get_pointer(field_name)
+                if offsets_block is not None:
+                    break
+
+        if offsets_block is not None:
+            offsets_data = offsets_block.raw_data()
+            offsets = np.frombuffer(offsets_data, dtype="<i4", count=totpoly)
+            # Append totloop as sentinel for the last face
+            offsets = np.append(offsets, totloop)
+        else:
+            # Fallback: try reading poly_start from mpoly-like struct
+            raise KeyError("face_offset_indices")
 
         all_tris = []
         for p in range(totpoly):
-            poly_block.file_offset = poly_block.abs_offset + p * poly_size
-            loopstart = poly_block.get(b"loopstart")
-            totloop_face = poly_block.get(b"totloop")
-
-            loop_indices = []
-            for li in range(totloop_face):
-                loop_block.file_offset = loop_block.abs_offset + (loopstart + li) * loop_size
-                v = loop_block.get(b"v")
-                loop_indices.append(v)
-
-            # Fan triangulation
-            for t in range(len(loop_indices) - 2):
-                all_tris.append([loop_indices[0], loop_indices[t + 1], loop_indices[t + 2]])
+            start = offsets[p]
+            end = offsets[p + 1]
+            face_verts = corner_verts[start:end]
+            for t in range(len(face_verts) - 2):
+                all_tris.append([face_verts[0], face_verts[t + 1], face_verts[t + 2]])
 
         if not all_tris:
             return None, None
 
-        faces = np.array(all_tris, dtype=np.int32)
-        return vertices, faces
+        return vertices.astype(np.float32), np.array(all_tris, dtype=np.int32)
 
-    def _extract_mesh_legacy(self, bf: BlendFile, mesh_block):
-        """Fallback for older Blender file formats using MFace."""
+    def _extract_mpoly(self, bf: BlendFile, mesh_block):
+        """Blender 2.8-3.x: mvert + mloop + mpoly."""
+        totvert = mesh_block.get(b"totvert")
+        totpoly = mesh_block.get(b"totpoly")
+
+        if totvert == 0 or totpoly == 0:
+            return None, None
+
+        vertices = self._read_verts_from_mvert(mesh_block, totvert)
+        if vertices is None:
+            raise KeyError("mvert")
+
+        loop_block = mesh_block.get_pointer(b"mloop")
+        poly_block = mesh_block.get_pointer(b"mpoly")
+        if loop_block is None or poly_block is None:
+            raise KeyError("mloop/mpoly")
+
+        loop_stride = loop_block.dna_type.size
+        poly_stride = poly_block.dna_type.size
+        loop_base = loop_block.abs_offset
+        poly_base = poly_block.abs_offset
+
+        all_tris = []
+        for p in range(totpoly):
+            poly_block.file_offset = poly_base + p * poly_stride
+            loopstart = poly_block.get(b"loopstart")
+            totloop_face = poly_block.get(b"totloop")
+
+            face_verts = []
+            for li in range(totloop_face):
+                loop_block.file_offset = loop_base + (loopstart + li) * loop_stride
+                face_verts.append(loop_block.get(b"v"))
+
+            for t in range(len(face_verts) - 2):
+                all_tris.append([face_verts[0], face_verts[t + 1], face_verts[t + 2]])
+
+        if not all_tris:
+            return None, None
+
+        return vertices, np.array(all_tris, dtype=np.int32)
+
+    def _extract_mface(self, bf: BlendFile, mesh_block):
+        """Blender 2.7x and older: mvert + mface."""
         totvert = mesh_block.get(b"totvert")
         totface = mesh_block.get(b"totface")
 
         if totvert == 0 or totface == 0:
             return None, None
 
-        vert_block = mesh_block.get_pointer(b"mvert")
+        vertices = self._read_verts_from_mvert(mesh_block, totvert)
+        if vertices is None:
+            raise KeyError("mvert")
+
         face_block = mesh_block.get_pointer(b"mface")
+        if face_block is None:
+            raise KeyError("mface")
 
-        vertices = np.zeros((totvert, 3), dtype=np.float32)
-        for i in range(totvert):
-            vert_block.file_offset = vert_block.abs_offset + i * vert_block.dna_type.size
-            co = vert_block.get(b"co")
-            vertices[i] = co
+        face_stride = face_block.dna_type.size
+        face_base = face_block.abs_offset
 
-        face_size = face_block.dna_type.size
         all_tris = []
         for f in range(totface):
-            face_block.file_offset = face_block.abs_offset + f * face_size
+            face_block.file_offset = face_base + f * face_stride
             v1 = face_block.get(b"v1")
             v2 = face_block.get(b"v2")
             v3 = face_block.get(b"v3")
@@ -148,5 +233,4 @@ class BlendSupport(FileFormatSupport):
             if v4 != 0:
                 all_tris.append([v1, v3, v4])
 
-        faces = np.array(all_tris, dtype=np.int32)
-        return vertices, faces
+        return vertices, np.array(all_tris, dtype=np.int32)
