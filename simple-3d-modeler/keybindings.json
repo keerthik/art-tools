@@ -9,14 +9,17 @@
     },
     {
         "key": "mouse.left",
-        "command": "viewport.orbit"
+        "command": "viewport.orbit",
+        "scale": ["mouse.x", "mouse.y"]
     },
     {
         "key": "mouse.right",
-        "command": "viewport.pan"
+        "command": "viewport.pan",
+        "scale": ["mouse.x"]
     },
     {
         "key": "mouse.scroll",
-        "command": "viewport.zoom"
+        "command": "viewport.zoom",
+        "scale": ["mouse.y"]
     }
 ]
