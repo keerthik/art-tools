@@ -255,6 +255,19 @@ class Viewport(BlunderMixin, QOpenGLWidget):
             action(self.camera, sx, sy)
             self.update()
 
+    def wheelEvent(self, event: QWheelEvent):
+        binding = self._input.binding_for_scroll(event.modifiers())
+        if binding is None:
+            return
+
+        action = self._MOUSE_ACTIONS.get(binding.command)
+        if action:
+            delta = event.angleDelta()
+            sx = delta.x() / 120.0 if binding.uses_scroll_x else 0
+            sy = delta.y() / 120.0 if binding.uses_scroll_y else 0
+            action(self.camera, sx, sy)
+            self.update()
+
     def keyPressEvent(self, event):
         self._input.try_key(Qt.Key(event.key()), event.modifiers())
         super().keyPressEvent(event)
