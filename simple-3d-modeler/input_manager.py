@@ -63,6 +63,9 @@ def _build_qt_key_map():
             _QT_KEY_MAP[name] = getattr(Qt.Key, attr)
 
 
+_SCROLL_TOKEN = "mouse.scroll"
+
+
 @dataclass
 class ParsedBinding:
     """A single parsed keybinding entry."""
@@ -70,6 +73,7 @@ class ParsedBinding:
     modifiers: Qt.KeyboardModifier
     key: Qt.Key | None = None
     mouse_button: Qt.MouseButton | None = None
+    is_scroll: bool = False
     scale: list[str] = field(default_factory=list)
 
     @property
@@ -84,32 +88,42 @@ class ParsedBinding:
     def uses_mouse_y(self) -> bool:
         return "mouse.y" in self.scale
 
+    @property
+    def uses_scroll_x(self) -> bool:
+        return "mouse.scroll_x" in self.scale
 
-def parse_key_string(key_str: str) -> tuple[Qt.KeyboardModifier, Qt.Key | None, Qt.MouseButton | None]:
-    """Parse a VS Code-style key string into Qt modifiers + key/button.
+    @property
+    def uses_scroll_y(self) -> bool:
+        return "mouse.scroll_y" in self.scale
 
-    Examples: "ctrl+o", "shift+mouse.left", "mouse.middle", "ctrl+shift+s"
+
+def parse_key_string(key_str: str) -> tuple[Qt.KeyboardModifier, Qt.Key | None, Qt.MouseButton | None, bool]:
+    """Parse a VS Code-style key string into Qt modifiers + key/button + scroll flag.
+
+    Examples: "ctrl+o", "shift+mouse.left", "mouse.scroll", "ctrl+shift+s"
+    Returns: (modifiers, key, mouse_button, is_scroll)
     """
     _build_qt_key_map()
     parts = [p.strip().lower() for p in key_str.split("+")]
     modifiers = Qt.KeyboardModifier(0)
     key = None
     mouse_button = None
+    is_scroll = False
 
     for part in parts:
         if part in _MODIFIER_MAP:
             modifiers |= _MODIFIER_MAP[part]
+        elif part == _SCROLL_TOKEN:
+            is_scroll = True
         elif part in _MOUSE_BUTTON_MAP:
             mouse_button = _MOUSE_BUTTON_MAP[part]
         elif part.startswith("mouse."):
-            # Rejoin in case it was split oddly
-            full = part
-            if full in _MOUSE_BUTTON_MAP:
-                mouse_button = _MOUSE_BUTTON_MAP[full]
+            if part in _MOUSE_BUTTON_MAP:
+                mouse_button = _MOUSE_BUTTON_MAP[part]
         else:
             key = _QT_KEY_MAP.get(part)
 
-    return modifiers, key, mouse_button
+    return modifiers, key, mouse_button, is_scroll
 
 
 # --- InputManager ---
@@ -146,7 +160,7 @@ class InputManager:
             command = entry.get("command", "")
             if not key_str or not command:
                 continue
-            mods, key, btn = parse_key_string(key_str)
+            mods, key, btn, scroll = parse_key_string(key_str)
             scale = entry.get("scale", [])
             if isinstance(scale, str):
                 scale = [scale]
@@ -155,6 +169,7 @@ class InputManager:
                 modifiers=mods,
                 key=key,
                 mouse_button=btn,
+                is_scroll=scroll,
                 scale=scale,
             ))
 
@@ -178,8 +193,19 @@ class InputManager:
     def command_for_key(self, key: Qt.Key, modifiers: Qt.KeyboardModifier) -> str | None:
         """Return the command string for a keyboard key press, or None."""
         for b in self._bindings:
-            if not b.is_mouse and b.key == key and b.modifiers == modifiers:
+            if not b.is_mouse and not b.is_scroll and b.key == key and b.modifiers == modifiers:
                 return b.command
+        return None
+
+    def binding_for_scroll(self, modifiers: Qt.KeyboardModifier = Qt.KeyboardModifier(0)) -> ParsedBinding | None:
+        """Return the ParsedBinding for a scroll wheel event, or None."""
+        for b in self._bindings:
+            if b.is_scroll and b.modifiers == modifiers:
+                return b
+        if modifiers != Qt.KeyboardModifier(0):
+            for b in self._bindings:
+                if b.is_scroll and b.modifiers == Qt.KeyboardModifier(0):
+                    return b
         return None
 
     def command_for_mouse(self, button: Qt.MouseButton, modifiers: Qt.KeyboardModifier = Qt.KeyboardModifier(0)) -> str | None:
