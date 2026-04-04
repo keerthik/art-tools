@@ -39,12 +39,13 @@ class Camera:
         self.distance = 5.0
         self.pan_x = 0.0
         self.pan_y = 0.0
+        self.pan_z = 0.0
 
     def apply(self):
         glTranslatef(0, 0, -self.distance)
         glRotatef(self.pitch, 1, 0, 0)
         glRotatef(self.yaw, 0, 1, 0)
-        glTranslatef(self.pan_x, self.pan_y, 0)
+        glTranslatef(self.pan_x, self.pan_y, self.pan_z)
 
     def orbit(self, dx: float, dy: float):
         self.yaw += dx * 0.5
@@ -54,8 +55,20 @@ class Camera:
     def pan(self, dx: float, dy: float):
         speed = self.distance * 0.002
         yaw_rad = math.radians(self.yaw)
-        self.pan_x += (dx * math.cos(yaw_rad) + dy * math.sin(yaw_rad)) * speed
-        self.pan_y += dy * math.cos(yaw_rad) * speed
+        pitch_rad = math.radians(self.pitch)
+
+        # Camera-local right vector (screen horizontal -> world)
+        right_x = math.cos(yaw_rad)
+        right_z = -math.sin(yaw_rad)
+
+        # Camera-local up vector (screen vertical -> world)
+        up_x = -math.sin(pitch_rad) * math.sin(yaw_rad)
+        up_y = math.cos(pitch_rad)
+        up_z = -math.sin(pitch_rad) * math.cos(yaw_rad)
+
+        self.pan_x += (-dx * right_x + dy * up_x) * speed
+        self.pan_y += (dy * up_y) * speed
+        self.pan_z += (-dx * right_z + dy * up_z) * speed
 
     def zoom(self, dy: float):
         self.distance *= 1.0 + dy * 0.005
