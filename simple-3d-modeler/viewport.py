@@ -26,6 +26,7 @@ from OpenGL.GLU import gluPerspective
 from FileInterfaces import get_all_supports, get_supported_extensions
 from FileInterfaces.base import FileFormatSupport, MeshData
 from input_manager import InputManager
+from workspace import Workspace
 
 
 class Camera:
@@ -63,7 +64,8 @@ class Camera:
 class Viewport(QOpenGLWidget):
     """OpenGL 3D viewport with mouse orbit/pan/zoom and mesh display."""
 
-    def __init__(self, input_manager: InputManager | None = None, parent=None):
+    def __init__(self, input_manager: InputManager | None = None,
+                 workspace: Workspace | None = None, parent=None):
         super().__init__(parent)
         self.camera = Camera()
         self._last_mouse_pos = QPoint()
@@ -71,8 +73,9 @@ class Viewport(QOpenGLWidget):
         self._mesh_data: MeshData | None = None
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
-        # Input
+        # Input & workspace
         self._input = input_manager or InputManager()
+        self._workspace = workspace or Workspace()
 
         # Build format support registry
         self._supports: list[FileFormatSupport] = get_all_supports()
@@ -98,13 +101,17 @@ class Viewport(QOpenGLWidget):
         if support is None:
             raise ValueError(f"No format support for: {filepath}")
         self._mesh_data = support.load(filepath)
+        self._workspace.last_file = filepath
+        self._workspace.last_folder = str(Path(filepath).parent)
+        self._workspace.save()
         self.camera = Camera()
         self.update()
 
     def open_file_dialog(self):
         """Show a file dialog to load a model."""
+        start_dir = self._workspace.last_folder or ""
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open 3D Model", "", self._file_filter
+            self, "Open 3D Model", start_dir, self._file_filter
         )
         if path:
             self.load_mesh(path)
