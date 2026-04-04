@@ -20,6 +20,6 @@
     {
         "key": "mouse.scroll",
         "command": "viewport.zoom",
-        "scale": ["mouse.y"]
+        "scale": ["mouse.scroll_y"]
     }
 ]
