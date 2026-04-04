@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QMainWindow
 
+from console import Console
 from dock_system import DockManager, make_placeholder
 from input_manager import InputManager
 from viewport import Viewport
@@ -77,9 +78,10 @@ class MainWindow(QMainWindow):
             make_placeholder("Tool Options"),
             Qt.DockWidgetArea.LeftDockWidgetArea,
         )
+        self.console = Console()
         self.docks.add_panel(
             "Console",
-            make_placeholder("Console"),
+            self.console,
             Qt.DockWidgetArea.BottomDockWidgetArea,
         )
 
@@ -103,6 +105,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event):
         self.workspace.save_layout(self)
         self.workspace.save()
+        self.console.restore_streams()
         super().closeEvent(event)
 
 
