@@ -1,14 +1,17 @@
-# Simple 3D Modeler
+# Blunder
 
 A lightweight Python GUI tool for simple 3D modeling, aimed at game development workflows.
 
 ## Features
 
 - 3D viewport with orbit/pan/zoom mouse controls
-- FBX file loading with unlit mesh display
+- FBX and Blender `.blend` file loading with unlit mesh display
 - Dockable panel system (viewport, outliner, properties, tools, console)
+- Console panel with colored Python traceback output and captured stdout/stderr
 - Pluggable file format system — add new formats by dropping a module into `FileInterfaces/`
 - Supported formats shown in viewport when no file is loaded
+- VS Code-style keybindings via `keybindings.json` with per-axis scale factors
+- Workspace persistence (last file, last folder, window/dock layout)
 
 ### Planned
 
@@ -34,13 +37,25 @@ uv sync
 uv run python main.py
 ```
 
-Open a model via **File > Open** (Ctrl+O). Supported formats are determined at runtime by the `FileInterfaces/` modules (currently: FBX).
+Open a model via **File > Open** (Ctrl+O). Supported formats are determined at runtime by the `FileInterfaces/` modules (currently: FBX, Blender).
 
 ### Viewport Controls
 
-- **Left-click drag** — Rotate
-- **Right-click drag** — Pan
-- **Middle-click drag** — Zoom
+Default bindings (customizable via **File > Keybindings**):
+
+- **Left-click drag** — Rotate (scales with mouse.x, mouse.y)
+- **Right-click drag** — Pan (scales with mouse.x)
+- **Middle-click drag** — Zoom (scales with mouse.y)
+
+### Keybindings
+
+Edit `keybindings.json` (or via **File > Keybindings**). Bindings support a `scale` array to map mouse axes to the action:
+
+```json
+{ "key": "mouse.left", "command": "viewport.orbit", "scale": ["mouse.x", "mouse.y"] }
+```
+
+See `key_names.json` for all valid key/axis names.
 
 ## Development
 
@@ -73,14 +88,24 @@ simple-3d-modeler/
 ├── pyproject.toml             # Project metadata and dependencies
 ├── uv.lock                    # Locked dependency versions
 ├── .python-version            # Pinned Python version (3.12)
+├── keybindings.json           # User-editable keybindings with scale axes
+├── key_names.json             # Reference of valid key/axis names
+├── blunder_widget.py          # BlunderWidget base class and BlunderMixin
+├── console.py                 # Console panel (colored tracebacks, stdout capture)
 ├── dock_system.py             # Dockable panel system (DockPanel, DockManager)
+├── input_manager.py           # VS Code-style keybinding system
 ├── main.py                    # Application entry point and default layout
 ├── viewport.py                # 3D OpenGL viewport with unlit mesh rendering
+├── workspace.py               # Workspace persistence (file, folder, layout)
 ├── FileInterfaces/
 │   ├── __init__.py            # Auto-discovery and extension registry
 │   ├── base.py                # FileFormatSupport base class, MeshData
-│   └── fbx_support.py         # FBX loading via trimesh
+│   ├── fbx_support.py         # FBX loading via ufbx
+│   └── blend_support.py       # Blender .blend loading via blender-asset-tracer
 └── tests/
     ├── conftest.py            # Shared test fixtures
-    └── test_dock_system.py
+    ├── fixtures/triangle.fbx  # Test FBX fixture
+    ├── test_dock_system.py
+    ├── test_fbx_support.py
+    └── test_viewport.py
 ```
