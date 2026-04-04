@@ -26,7 +26,7 @@ from OpenGL.GLU import gluPerspective
 from FileInterfaces import get_all_supports, get_supported_extensions
 from FileInterfaces.base import FileFormatSupport, MeshData
 from blunder_widget import BlunderMixin
-from input_manager import InputManager
+from input_manager import InputManager, ParsedBinding
 from workspace import Workspace
 
 
@@ -72,7 +72,7 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         QOpenGLWidget.__init__(self, parent)
         self.camera = Camera()
         self._last_mouse_pos = QPoint()
-        self._active_command: str | None = None
+        self._active_binding: ParsedBinding | None = None
         self._mesh_data: MeshData | None = None
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
@@ -231,12 +231,12 @@ class Viewport(BlunderMixin, QOpenGLWidget):
 
     def mousePressEvent(self, event: QMouseEvent):
         self._last_mouse_pos = event.position().toPoint()
-        self._active_command = self._input.command_for_mouse(
+        self._active_binding = self._input.binding_for_mouse(
             event.button(), event.modifiers()
         )
 
     def mouseReleaseEvent(self, event: QMouseEvent):
-        self._active_command = None
+        self._active_binding = None
 
     def mouseMoveEvent(self, event: QMouseEvent):
         pos = event.position().toPoint()
@@ -244,9 +244,15 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         dy = pos.y() - self._last_mouse_pos.y()
         self._last_mouse_pos = pos
 
-        action = self._MOUSE_ACTIONS.get(self._active_command)
+        if self._active_binding is None:
+            return
+
+        action = self._MOUSE_ACTIONS.get(self._active_binding.command)
         if action:
-            action(self.camera, dx, dy)
+            # Zero out axes not listed in the binding's scale
+            sx = dx if self._active_binding.uses_mouse_x else 0
+            sy = dy if self._active_binding.uses_mouse_y else 0
+            action(self.camera, sx, sy)
             self.update()
 
     def keyPressEvent(self, event):
