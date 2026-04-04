@@ -11,6 +11,7 @@ A lightweight Python GUI tool for simple 3D modeling, aimed at game development 
 - Pluggable file format system — add new formats by dropping a module into `FileInterfaces/`
 - Supported formats shown in viewport when no file is loaded
 - VS Code-style keybindings via `keybindings.json` with per-axis scale factors
+- User preferences (`preferences.json`) for zoom/pan/rotate speed
 - Workspace persistence (last file, last folder, window/dock layout)
 
 ### Planned
@@ -57,6 +58,14 @@ Edit `keybindings.json` (or via **File > Keybindings**). Bindings support a `sca
 
 See `key_names.json` for all valid key/axis names.
 
+### Preferences
+
+Edit `preferences.json` (or via **File > Preferences**) to adjust navigation speeds:
+
+```json
+{ "zoom_speed": 1.0, "pan_speed": 1.0, "rotate_speed": 1.0 }
+```
+
 ## Development
 
 After making changes, re-sync dependencies and re-lock if `pyproject.toml` was modified:
@@ -90,11 +99,13 @@ simple-3d-modeler/
 ├── .python-version            # Pinned Python version (3.12)
 ├── keybindings.json           # User-editable keybindings with scale axes
 ├── key_names.json             # Reference of valid key/axis names
+├── preferences.json           # Navigation speed and user preferences
 ├── blunder_widget.py          # BlunderWidget base class and BlunderMixin
 ├── console.py                 # Console panel (colored tracebacks, stdout capture)
 ├── dock_system.py             # Dockable panel system (DockPanel, DockManager)
 ├── input_manager.py           # VS Code-style keybinding system
 ├── main.py                    # Application entry point and default layout
+├── preferences.py             # PreferenceManager for user settings
 ├── viewport.py                # 3D OpenGL viewport with unlit mesh rendering
 ├── workspace.py               # Workspace persistence (file, folder, layout)
 ├── FileInterfaces/
