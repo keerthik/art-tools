@@ -27,6 +27,7 @@ from FileInterfaces import get_all_supports, get_supported_extensions
 from FileInterfaces.base import FileFormatSupport, MeshData
 from blunder_widget import BlunderMixin
 from input_manager import InputManager, ParsedBinding
+from preferences import PreferenceManager
 from workspace import Workspace
 
 
@@ -81,7 +82,8 @@ class Viewport(BlunderMixin, QOpenGLWidget):
     blunder_name = "Viewport"
 
     def __init__(self, input_manager: InputManager | None = None,
-                 workspace: Workspace | None = None, parent=None):
+                 workspace: Workspace | None = None,
+                 prefs: PreferenceManager | None = None, parent=None):
         QOpenGLWidget.__init__(self, parent)
         self.camera = Camera()
         self._last_mouse_pos = QPoint()
@@ -89,9 +91,10 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         self._mesh_data: MeshData | None = None
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
-        # Input & workspace
+        # Input, workspace & preferences
         self._input = input_manager or InputManager()
         self._workspace = workspace or Workspace()
+        self._prefs = prefs or PreferenceManager()
 
         # Build format support registry
         self._supports: list[FileFormatSupport] = get_all_supports()
@@ -242,6 +245,16 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         "viewport.zoom": lambda cam, dx, dy: cam.zoom(dy),
     }
 
+    _COMMAND_SPEED_PREF = {
+        "viewport.orbit": "rotate_speed",
+        "viewport.pan": "pan_speed",
+        "viewport.zoom": "zoom_speed",
+    }
+
+    def _speed_for(self, command: str) -> float:
+        pref_key = self._COMMAND_SPEED_PREF.get(command)
+        return float(self._prefs.get(pref_key, 1.0)) if pref_key else 1.0
+
     def mousePressEvent(self, event: QMouseEvent):
         self._last_mouse_pos = event.position().toPoint()
         self._active_binding = self._input.binding_for_mouse(
@@ -262,9 +275,9 @@ class Viewport(BlunderMixin, QOpenGLWidget):
 
         action = self._MOUSE_ACTIONS.get(self._active_binding.command)
         if action:
-            # Zero out axes not listed in the binding's scale
-            sx = dx if self._active_binding.uses_mouse_x else 0
-            sy = dy if self._active_binding.uses_mouse_y else 0
+            speed = self._speed_for(self._active_binding.command)
+            sx = dx * speed if self._active_binding.uses_mouse_x else 0
+            sy = dy * speed if self._active_binding.uses_mouse_y else 0
             action(self.camera, sx, sy)
             self.update()
 
@@ -275,9 +288,10 @@ class Viewport(BlunderMixin, QOpenGLWidget):
 
         action = self._MOUSE_ACTIONS.get(binding.command)
         if action:
+            speed = self._speed_for(binding.command)
             delta = event.angleDelta()
-            sx = delta.x() / 120.0 if binding.uses_scroll_x else 0
-            sy = delta.y() / 120.0 if binding.uses_scroll_y else 0
+            sx = delta.x() / 120.0 * speed if binding.uses_scroll_x else 0
+            sy = delta.y() / 120.0 * speed if binding.uses_scroll_y else 0
             action(self.camera, sx, sy)
             self.update()
 
