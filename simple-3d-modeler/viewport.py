@@ -25,6 +25,7 @@ from OpenGL.GLU import gluPerspective
 
 from FileInterfaces import get_all_supports, get_supported_extensions
 from FileInterfaces.base import FileFormatSupport, MeshData
+from input_manager import InputManager
 
 
 class Camera:
@@ -62,13 +63,16 @@ class Camera:
 class Viewport(QOpenGLWidget):
     """OpenGL 3D viewport with mouse orbit/pan/zoom and mesh display."""
 
-    def __init__(self, parent=None):
+    def __init__(self, input_manager: InputManager | None = None, parent=None):
         super().__init__(parent)
         self.camera = Camera()
         self._last_mouse_pos = QPoint()
-        self._active_button = None
+        self._active_command: str | None = None
         self._mesh_data: MeshData | None = None
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+        # Input
+        self._input = input_manager or InputManager()
 
         # Build format support registry
         self._supports: list[FileFormatSupport] = get_all_supports()
@@ -207,14 +211,22 @@ class Viewport(QOpenGLWidget):
         painter.drawText(int(x), self.height() - int(y), text)
         painter.end()
 
-    # --- Mouse controls ---
+    # --- Input handling ---
+
+    _MOUSE_ACTIONS = {
+        "viewport.orbit": lambda cam, dx, dy: cam.orbit(dx, dy),
+        "viewport.pan": lambda cam, dx, dy: cam.pan(dx, dy),
+        "viewport.zoom": lambda cam, dx, dy: cam.zoom(dy),
+    }
 
     def mousePressEvent(self, event: QMouseEvent):
         self._last_mouse_pos = event.position().toPoint()
-        self._active_button = event.button()
+        self._active_command = self._input.command_for_mouse(
+            event.button(), event.modifiers()
+        )
 
     def mouseReleaseEvent(self, event: QMouseEvent):
-        self._active_button = None
+        self._active_command = None
 
     def mouseMoveEvent(self, event: QMouseEvent):
         pos = event.position().toPoint()
@@ -222,11 +234,11 @@ class Viewport(QOpenGLWidget):
         dy = pos.y() - self._last_mouse_pos.y()
         self._last_mouse_pos = pos
 
-        if self._active_button == Qt.MouseButton.LeftButton:
-            self.camera.orbit(dx, dy)
-        elif self._active_button == Qt.MouseButton.RightButton:
-            self.camera.pan(dx, dy)
-        elif self._active_button == Qt.MouseButton.MiddleButton:
-            self.camera.zoom(dy)
+        action = self._MOUSE_ACTIONS.get(self._active_command)
+        if action:
+            action(self.camera, dx, dy)
+            self.update()
 
-        self.update()
+    def keyPressEvent(self, event):
+        self._input.try_key(Qt.Key(event.key()), event.modifiers())
+        super().keyPressEvent(event)
