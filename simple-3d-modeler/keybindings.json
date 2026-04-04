@@ -1,0 +1,22 @@
+[
+    {
+        "key": "ctrl+o",
+        "command": "file.open"
+    },
+    {
+        "key": "ctrl+q",
+        "command": "file.quit"
+    },
+    {
+        "key": "mouse.left",
+        "command": "viewport.orbit"
+    },
+    {
+        "key": "mouse.right",
+        "command": "viewport.pan"
+    },
+    {
+        "key": "mouse.middle",
+        "command": "viewport.zoom"
+    }
+]
