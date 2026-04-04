@@ -13,4 +13,6 @@ exports/
 output/
 
 # Requirements lock (if using pip-tools or similar)
+# Note: uv.lock is tracked intentionally
 *.lock
+!uv.lock
