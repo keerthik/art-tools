@@ -30,9 +30,9 @@ from PySide6.QtGui import QKeySequence
 DEFAULT_KEYBINDINGS = [
     {"key": "ctrl+o", "command": "file.open"},
     {"key": "ctrl+q", "command": "file.quit"},
-    {"key": "mouse.left", "command": "viewport.orbit"},
-    {"key": "mouse.right", "command": "viewport.pan"},
-    {"key": "mouse.middle", "command": "viewport.zoom"},
+    {"key": "mouse.left", "command": "viewport.orbit", "scale": ["mouse.x", "mouse.y"]},
+    {"key": "mouse.right", "command": "viewport.pan", "scale": ["mouse.x"]},
+    {"key": "mouse.middle", "command": "viewport.zoom", "scale": ["mouse.y"]},
 ]
 
 # --- Key / modifier parsing ---
@@ -70,10 +70,19 @@ class ParsedBinding:
     modifiers: Qt.KeyboardModifier
     key: Qt.Key | None = None
     mouse_button: Qt.MouseButton | None = None
+    scale: list[str] = field(default_factory=list)
 
     @property
     def is_mouse(self) -> bool:
         return self.mouse_button is not None
+
+    @property
+    def uses_mouse_x(self) -> bool:
+        return "mouse.x" in self.scale
+
+    @property
+    def uses_mouse_y(self) -> bool:
+        return "mouse.y" in self.scale
 
 
 def parse_key_string(key_str: str) -> tuple[Qt.KeyboardModifier, Qt.Key | None, Qt.MouseButton | None]:
@@ -138,11 +147,15 @@ class InputManager:
             if not key_str or not command:
                 continue
             mods, key, btn = parse_key_string(key_str)
+            scale = entry.get("scale", [])
+            if isinstance(scale, str):
+                scale = [scale]
             self._bindings.append(ParsedBinding(
                 command=command,
                 modifiers=mods,
                 key=key,
                 mouse_button=btn,
+                scale=scale,
             ))
 
     def _save(self):
@@ -171,14 +184,19 @@ class InputManager:
 
     def command_for_mouse(self, button: Qt.MouseButton, modifiers: Qt.KeyboardModifier = Qt.KeyboardModifier(0)) -> str | None:
         """Return the command string for a mouse button, or None."""
+        binding = self.binding_for_mouse(button, modifiers)
+        return binding.command if binding else None
+
+    def binding_for_mouse(self, button: Qt.MouseButton, modifiers: Qt.KeyboardModifier = Qt.KeyboardModifier(0)) -> ParsedBinding | None:
+        """Return the full ParsedBinding for a mouse button, or None."""
         # Try modifier-specific bindings first, then plain button
         for b in self._bindings:
             if b.is_mouse and b.mouse_button == button and b.modifiers == modifiers:
-                return b.command
+                return b
         if modifiers != Qt.KeyboardModifier(0):
             for b in self._bindings:
                 if b.is_mouse and b.mouse_button == button and b.modifiers == Qt.KeyboardModifier(0):
-                    return b.command
+                    return b
         return None
 
     def fire(self, command: str):
