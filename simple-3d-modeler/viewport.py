@@ -1,8 +1,9 @@
 """3D OpenGL viewport with orbit/pan/zoom mouse controls and mesh loading."""
 
 import math
+from pathlib import Path
+
 import numpy as np
-import trimesh
 
 from PySide6.QtCore import Qt, QPoint
 from PySide6.QtWidgets import QFileDialog
@@ -10,9 +11,10 @@ from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtGui import QMouseEvent, QWheelEvent
 
 from OpenGL.GL import (
-    glClear, glClearColor, glEnable, glViewport, glMatrixMode, glLoadIdentity,
+    glClear, glClearColor, glEnable, glDisable, glViewport,
+    glMatrixMode, glLoadIdentity, glOrtho,
     glTranslatef, glRotatef, glScalef, glBegin, glEnd, glVertex3fv, glNormal3fv,
-    glColor3f, glColor4f, glLineWidth,
+    glColor3f, glColor4f, glLineWidth, glRasterPos2f,
     GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT, GL_DEPTH_TEST, GL_LIGHTING,
     GL_LIGHT0, GL_TRIANGLES, GL_LINES, GL_MODELVIEW, GL_PROJECTION,
     GL_COLOR_MATERIAL, GL_NORMALIZE,
@@ -20,6 +22,9 @@ from OpenGL.GL import (
     glColorMaterial, GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE,
 )
 from OpenGL.GLU import gluPerspective
+
+from FileInterfaces import get_all_supports, get_supported_extensions
+from FileInterfaces.base import FileFormatSupport, MeshData
 
 
 class Camera:
@@ -57,47 +62,45 @@ class Camera:
 class Viewport(QOpenGLWidget):
     """OpenGL 3D viewport with mouse orbit/pan/zoom and mesh display."""
 
-    SUPPORTED_FORMATS = "3D Models (*.fbx *.obj *.gltf *.glb *.stl *.ply *.dae);;All Files (*)"
-
     def __init__(self, parent=None):
         super().__init__(parent)
         self.camera = Camera()
         self._last_mouse_pos = QPoint()
         self._active_button = None
-        self._mesh_vertices = None
-        self._mesh_normals = None
-        self._mesh_faces = None
+        self._mesh_data: MeshData | None = None
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+        # Build format support registry
+        self._supports: list[FileFormatSupport] = get_all_supports()
+        self._supported_extensions: list[str] = get_supported_extensions()
+        self._file_filter = self._build_file_filter()
+
+    def _build_file_filter(self) -> str:
+        exts = " ".join(f"*.{e}" for e in self._supported_extensions)
+        return f"3D Models ({exts});;All Files (*)"
 
     # --- Mesh loading ---
 
+    def _find_support(self, filepath: str) -> FileFormatSupport | None:
+        ext = Path(filepath).suffix.lstrip(".").lower()
+        for support in self._supports:
+            if ext in support.supported_extensions:
+                return support
+        return None
+
     def load_mesh(self, filepath: str):
-        """Load a 3D model file as a static mesh."""
-        scene = trimesh.load(filepath, force="scene")
-        if isinstance(scene, trimesh.Scene):
-            mesh = scene.dump(concatenate=True)
-        else:
-            mesh = scene
-
-        if not isinstance(mesh, trimesh.Trimesh):
-            raise ValueError(f"Could not load a valid mesh from {filepath}")
-
-        # Center and scale to fit viewport
-        mesh.apply_translation(-mesh.centroid)
-        scale = 2.0 / max(mesh.extents)
-        mesh.apply_scale(scale)
-
-        self._mesh_vertices = np.array(mesh.vertices, dtype=np.float32)
-        self._mesh_normals = np.array(mesh.vertex_normals, dtype=np.float32)
-        self._mesh_faces = np.array(mesh.faces, dtype=np.int32)
-
+        """Load a 3D model file via the matching FileFormatSupport."""
+        support = self._find_support(filepath)
+        if support is None:
+            raise ValueError(f"No format support for: {filepath}")
+        self._mesh_data = support.load(filepath)
         self.camera = Camera()
         self.update()
 
     def open_file_dialog(self):
         """Show a file dialog to load a model."""
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open 3D Model", "", self.SUPPORTED_FORMATS
+            self, "Open 3D Model", "", self._file_filter
         )
         if path:
             self.load_mesh(path)
@@ -131,10 +134,15 @@ class Viewport(QOpenGLWidget):
         glLoadIdentity()
         self.camera.apply()
         self._draw_grid()
-        self._draw_mesh()
+
+        if self._mesh_data is not None:
+            self._draw_mesh()
+        else:
+            self._draw_supported_formats()
 
     def _draw_grid(self):
         """Draw a reference grid on the XZ plane."""
+        glDisable(GL_LIGHTING)
         glColor4f(0.35, 0.35, 0.35, 1.0)
         glLineWidth(1.0)
         glBegin(GL_LINES)
@@ -145,18 +153,58 @@ class Viewport(QOpenGLWidget):
             glVertex3fv([-extent, 0, i])
             glVertex3fv([extent, 0, i])
         glEnd()
+        glEnable(GL_LIGHTING)
 
     def _draw_mesh(self):
         """Render the loaded mesh."""
-        if self._mesh_faces is None:
-            return
+        md = self._mesh_data
         glColor3f(0.7, 0.7, 0.75)
         glBegin(GL_TRIANGLES)
-        for face in self._mesh_faces:
+        for face in md.faces:
             for idx in face:
-                glNormal3fv(self._mesh_normals[idx])
-                glVertex3fv(self._mesh_vertices[idx])
+                glNormal3fv(md.normals[idx])
+                glVertex3fv(md.vertices[idx])
         glEnd()
+
+    def _draw_supported_formats(self):
+        """Draw supported file format list as 2D text overlay."""
+        w, h = self.width(), self.height()
+
+        # Switch to 2D orthographic projection
+        glMatrixMode(GL_PROJECTION)
+        glLoadIdentity()
+        glOrtho(0, w, 0, h, -1, 1)
+        glMatrixMode(GL_MODELVIEW)
+        glLoadIdentity()
+        glDisable(GL_LIGHTING)
+        glDisable(GL_DEPTH_TEST)
+
+        lines = ["Supported file formats:"] + [f"  .{e}" for e in self._supported_extensions]
+        x = 16
+        y = h - 30
+        glColor3f(0.6, 0.6, 0.6)
+        for line in lines:
+            self._render_text(x, y, line)
+            y -= 18
+
+        # Restore 3D state
+        glEnable(GL_DEPTH_TEST)
+        glEnable(GL_LIGHTING)
+        glMatrixMode(GL_PROJECTION)
+        glLoadIdentity()
+        aspect = w / max(h, 1)
+        gluPerspective(45.0, aspect, 0.01, 1000.0)
+        glMatrixMode(GL_MODELVIEW)
+
+    def _render_text(self, x: float, y: float, text: str):
+        """Render a string using QPainter-based bitmap fallback."""
+        from PySide6.QtGui import QPainter, QFont, QColor
+        painter = QPainter(self)
+        painter.setPen(QColor(150, 150, 150))
+        painter.setFont(QFont("Consolas", 10))
+        # QPainter y-axis is top-down; OpenGL is bottom-up
+        painter.drawText(int(x), self.height() - int(y), text)
+        painter.end()
 
     # --- Mouse controls ---
 
