@@ -16,7 +16,7 @@
         "command": "viewport.pan"
     },
     {
-        "key": "mouse.middle",
+        "key": "mouse.scroll",
         "command": "viewport.zoom"
     }
 ]
