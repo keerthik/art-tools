@@ -1,0 +1,118 @@
+"""Workspace persistence for the Simple 3D Modeler.
+
+Saves and restores:
+- Last opened file (reopened on launch if it still exists)
+- Last browsed folder for the Open dialog
+- Window geometry and dock/toolbar layout
+
+State is stored as ``.3dworkspace.json`` in the OS-appropriate application
+support directory under the package name **blunder**.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from base64 import b64decode, b64encode
+from pathlib import Path
+
+from PySide6.QtCore import QByteArray
+from PySide6.QtWidgets import QMainWindow
+
+
+APP_NAME = "blunder"
+
+
+def _app_support_dir() -> Path:
+    """Return the OS-appropriate application support directory."""
+    if sys.platform == "win32":
+        base = Path.home() / "AppData" / "Roaming"
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        # XDG_DATA_HOME or ~/.local/share
+        import os
+        base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    return base / APP_NAME
+
+
+class Workspace:
+    """Persists and restores application workspace state."""
+
+    FILENAME = ".3dworkspace.json"
+
+    def __init__(self, directory: Path | None = None):
+        self._dir = directory or _app_support_dir()
+        self._path = self._dir / self.FILENAME
+        self._data: dict = {}
+        self._load()
+
+    @property
+    def path(self) -> Path:
+        return self._path
+
+    # --- Persistence ---
+
+    def _load(self):
+        if self._path.exists():
+            try:
+                with open(self._path, "r") as f:
+                    self._data = json.load(f)
+            except (json.JSONDecodeError, OSError):
+                self._data = {}
+        else:
+            self._data = {}
+
+    def save(self):
+        self._dir.mkdir(parents=True, exist_ok=True)
+        with open(self._path, "w") as f:
+            json.dump(self._data, f, indent=4)
+
+    # --- Last opened file ---
+
+    @property
+    def last_file(self) -> str | None:
+        path = self._data.get("last_file")
+        if path and Path(path).exists():
+            return path
+        return None
+
+    @last_file.setter
+    def last_file(self, filepath: str | None):
+        self._data["last_file"] = filepath
+
+    # --- Last browsed folder ---
+
+    @property
+    def last_folder(self) -> str | None:
+        folder = self._data.get("last_folder")
+        if folder and Path(folder).is_dir():
+            return folder
+        return None
+
+    @last_folder.setter
+    def last_folder(self, folder: str | None):
+        self._data["last_folder"] = folder
+
+    # --- Window layout (geometry + dock state) ---
+
+    def save_layout(self, window: QMainWindow):
+        """Capture window geometry and dock/toolbar arrangement."""
+        self._data["geometry"] = b64encode(bytes(window.saveGeometry())).decode("ascii")
+        self._data["window_state"] = b64encode(bytes(window.saveState())).decode("ascii")
+
+    def restore_layout(self, window: QMainWindow) -> bool:
+        """Restore window geometry and dock/toolbar arrangement.
+
+        Returns True if layout was restored, False if no saved state.
+        """
+        geo = self._data.get("geometry")
+        state = self._data.get("window_state")
+        restored = False
+        if geo:
+            window.restoreGeometry(QByteArray.fromBase64(geo.encode("ascii")))
+            restored = True
+        if state:
+            window.restoreState(QByteArray.fromBase64(state.encode("ascii")))
+            restored = True
+        return restored
