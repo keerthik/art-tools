@@ -33,6 +33,7 @@ DEFAULT_KEYBINDINGS = [
     {"key": "mouse.left", "command": "viewport.orbit", "scale": ["mouse.x", "mouse.y"]},
     {"key": "mouse.right", "command": "viewport.pan", "scale": ["mouse.x"]},
     {"key": "mouse.scroll", "command": "viewport.zoom", "scale": ["mouse.scroll_y"]},
+    {"key": "r", "command": "viewport.reset"},
 ]
 
 # --- Key / modifier parsing ---
