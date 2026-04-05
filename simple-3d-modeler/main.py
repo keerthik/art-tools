@@ -108,8 +108,17 @@ class MainWindow(QMainWindow):
         axis_colors_action.toggled.connect(self._on_axis_colors_toggled)
         view_menu.addAction(axis_colors_action)
 
+        lit_action = QAction("Lit", self)
+        lit_action.setCheckable(True)
+        lit_action.setChecked(False)
+        lit_action.toggled.connect(self._on_lit_toggled)
+        view_menu.addAction(lit_action)
+
     def _on_axis_colors_toggled(self, checked: bool):
         self.viewport.axis_colors = checked
+
+    def _on_lit_toggled(self, checked: bool):
+        self.viewport.lit = checked
 
         # Restore workspace (layout + last file)
         self.workspace.restore_layout(self)
