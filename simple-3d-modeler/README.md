@@ -5,13 +5,15 @@ A lightweight Python GUI tool for simple 3D modeling, aimed at game development 
 ## Features
 
 - 3D viewport with orbit/pan/zoom mouse controls
-- FBX and Blender `.blend` file loading with unlit mesh display
+- FBX and Blender `.blend` file loading with unlit/lit mesh display
 - Dockable panel system (viewport, outliner, properties, tools, console)
 - Console panel with colored Python traceback output and captured stdout/stderr
 - Pluggable file format system — add new formats by dropping a module into `FileInterfaces/`
 - Supported formats shown in viewport when no file is loaded
 - VS Code-style keybindings via `keybindings.json` with per-axis scale factors
-- User preferences (`preferences.json`) for zoom/pan/rotate speed
+- User preferences (`preferences.json`) for zoom/pan/rotate speed and default camera
+- **View > Lit** toggle for soft lighting (high ambient, no specular)
+- **R** key resets viewport to configurable default camera
 - Workspace persistence (last file, last folder, window/dock layout)
 
 ### Planned
@@ -20,7 +22,6 @@ A lightweight Python GUI tool for simple 3D modeling, aimed at game development 
 - Vertex/edge/face editing
 - Simple material/color assignment
 - Export to common game-ready formats (OBJ, glTF)
-- Lit/shaded rendering modes
 
 ## Requirements
 
@@ -60,11 +61,20 @@ See `key_names.json` for all valid key/axis names.
 
 ### Preferences
 
-Edit `preferences.json` (or via **File > Preferences**) to adjust navigation speeds:
+Edit `preferences.json` (or via **File > Preferences**) to adjust navigation speeds and default camera:
 
 ```json
-{ "zoom_speed": 1.0, "pan_speed": 1.0, "rotate_speed": 1.0 }
+{
+    "zoom_speed": 1.0, "pan_speed": 1.0, "rotate_speed": 1.0,
+    "default_camera": {
+        "position": [0.0, 0.0, 0.0],
+        "rotation": [45.0, 30.0, 0.0],
+        "distance": 5.0
+    }
+}
 ```
+
+The `default_camera` controls what pressing **R** (viewport.reset) resets to. `rotation` is `[yaw, pitch, roll]` in degrees.
 
 ## Development
 
