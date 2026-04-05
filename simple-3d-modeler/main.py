@@ -112,14 +112,15 @@ class MainWindow(QMainWindow):
         axis_colors_action.toggled.connect(self._on_axis_colors_toggled)
         view_menu.addAction(axis_colors_action)
 
-        lit_action = QAction("Lit", self)
-        lit_action.setCheckable(True)
-        lit_action.setChecked(False)
-        lit_action.toggled.connect(self._on_lit_toggled)
-        view_menu.addAction(lit_action)
+        self._lit_action = QAction("Lit", self)
+        self._lit_action.setCheckable(True)
+        self._lit_action.setChecked(False)
+        self._lit_action.toggled.connect(self._on_lit_toggled)
+        view_menu.addAction(self._lit_action)
 
-        # Restore workspace (layout + last file)
+        # Restore workspace (layout + last file + view flags)
         self.workspace.restore_layout(self)
+        self._lit_action.setChecked(self.workspace.lit)
         last_file = self.workspace.last_file
         if last_file:
             try:
@@ -132,8 +133,11 @@ class MainWindow(QMainWindow):
 
     def _on_lit_toggled(self, checked: bool):
         self.viewport.lit = checked
+        self.workspace.lit = checked
+        self.workspace.save()
 
     def closeEvent(self, event):
+        self.workspace.lit = self.viewport.lit
         self.workspace.save_layout(self)
         self.workspace.save()
         self.console.restore_streams()
