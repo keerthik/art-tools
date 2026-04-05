@@ -194,6 +194,11 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         exts = " ".join(f"*.{e}" for e in self._supported_extensions)
         return f"3D Models ({exts});;All Files (*)"
 
+    def reset_camera(self):
+        """Reset the camera to its default orientation and position."""
+        self.camera = Camera()
+        self.update()
+
     # --- Mesh loading ---
 
     def _find_support(self, filepath: str) -> FileFormatSupport | None:
