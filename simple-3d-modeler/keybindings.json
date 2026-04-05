@@ -21,5 +21,9 @@
         "key": "mouse.scroll",
         "command": "viewport.zoom",
         "scale": ["mouse.scroll_y"]
+    },
+    {
+        "key": "r",
+        "command": "viewport.reset"
     }
 ]
