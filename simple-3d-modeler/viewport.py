@@ -185,6 +185,7 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         self._active_binding: ParsedBinding | None = None
         self._mesh_data: MeshData | None = None
         self._axis_colors = True
+        self._lit = False
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         # Input, workspace & preferences
@@ -257,10 +258,11 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         glEnable(GL_NORMALIZE)
         glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE)
 
-        glLightfv(GL_LIGHT0, GL_POSITION, [1.0, 2.0, 3.0, 0.0])
-        glLightfv(GL_LIGHT0, GL_AMBIENT, [0.2, 0.2, 0.2, 1.0])
-        glLightfv(GL_LIGHT0, GL_DIFFUSE, [0.8, 0.8, 0.8, 1.0])
-        glLightfv(GL_LIGHT0, GL_SPECULAR, [0.3, 0.3, 0.3, 1.0])
+        # Soft lighting: high ambient, moderate diffuse, no specular
+        glLightfv(GL_LIGHT0, GL_POSITION, [0.5, 0.5, 1.0, 0.0])
+        glLightfv(GL_LIGHT0, GL_AMBIENT, [0.45, 0.45, 0.45, 1.0])
+        glLightfv(GL_LIGHT0, GL_DIFFUSE, [0.5, 0.5, 0.5, 1.0])
+        glLightfv(GL_LIGHT0, GL_SPECULAR, [0.0, 0.0, 0.0, 1.0])
 
     def resizeGL(self, w, h):
         glViewport(0, 0, w, h)
@@ -290,6 +292,15 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         self._axis_colors = value
         self.update()
 
+    @property
+    def lit(self) -> bool:
+        return self._lit
+
+    @lit.setter
+    def lit(self, value: bool):
+        self._lit = value
+        self.update()
+
     def _draw_grid(self):
         """Draw a reference grid on the XY plane (Z-up)."""
         glDisable(GL_LIGHTING)
@@ -316,16 +327,26 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         glEnable(GL_LIGHTING)
 
     def _draw_mesh(self):
-        """Render the loaded mesh as an unlit solid."""
+        """Render the loaded mesh, lit or unlit depending on the toggle."""
         md = self._mesh_data
-        glDisable(GL_LIGHTING)
-        glColor3f(0.7, 0.7, 0.75)
-        glBegin(GL_TRIANGLES)
-        for face in md.faces:
-            for idx in face:
-                glVertex3fv(md.vertices[idx])
-        glEnd()
-        glEnable(GL_LIGHTING)
+        if self._lit:
+            glEnable(GL_LIGHTING)
+            glColor3f(0.7, 0.7, 0.75)
+            glBegin(GL_TRIANGLES)
+            for face in md.faces:
+                for idx in face:
+                    glNormal3fv(md.normals[idx])
+                    glVertex3fv(md.vertices[idx])
+            glEnd()
+        else:
+            glDisable(GL_LIGHTING)
+            glColor3f(0.7, 0.7, 0.75)
+            glBegin(GL_TRIANGLES)
+            for face in md.faces:
+                for idx in face:
+                    glVertex3fv(md.vertices[idx])
+            glEnd()
+            glEnable(GL_LIGHTING)
 
     def _draw_supported_formats(self):
         """Draw supported file format list as 2D text overlay."""
