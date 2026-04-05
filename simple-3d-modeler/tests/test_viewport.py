@@ -115,9 +115,11 @@ class TestViewport:
 
     def test_load_mesh_resets_camera(self, qapp):
         vp = Viewport()
+        default_dist = vp.camera.distance
         vp.camera.orbit(50, 50)
+        vp.camera.zoom(100)
         vp.load_mesh(str(FIXTURES / "triangle.fbx"))
-        assert vp.camera.distance == 5.0
+        assert vp.camera.distance == default_dist
         assert np.allclose(vp.camera.target, 0.0)
 
     def test_load_mesh_unsupported_raises(self, qapp):
@@ -253,6 +255,7 @@ class TestKeybindingActions:
         """'R' key should reset camera to defaults via InputManager callback."""
         vp = Viewport()
         im = vp._input
+        default_dist = vp.camera.distance
 
         # Register the reset callback as main.py does
         im.register("viewport.reset", vp.reset_camera)
@@ -266,4 +269,4 @@ class TestKeybindingActions:
 
         assert abs(vp.camera.yaw - 45.0) < 5.0
         assert abs(vp.camera.pitch - 30.0) < 5.0
-        assert vp.camera.distance == 5.0
+        assert vp.camera.distance == default_dist
