@@ -171,9 +171,29 @@ class Camera:
         self.distance = max(0.1, min(500.0, self.distance))
 
     def turntable(self, dx: float, dy: float):
-        """Rotate around world Z axis only, maintaining current pitch/height."""
-        yaw_q = _quat_from_axis_angle((0, 0, 1), -dx * 0.5)
-        self._orientation = _quat_mul(self._orientation, yaw_q)
+        """Rotate around world Z axis only, maintaining current pitch/height.
+
+        Decomposes orientation into yaw (around Z) and residual (pitch),
+        adjusts only the yaw, then recomposes. This guarantees pitch is
+        exactly preserved regardless of the current orientation.
+        """
+        # Extract current yaw and pitch
+        current_yaw = math.radians(self.yaw)
+        current_pitch = math.radians(self.pitch)
+
+        # Apply delta to yaw only
+        delta_deg = dx * 0.5
+        new_yaw = current_yaw + math.radians(delta_deg)
+
+        # Rebuild orientation from scratch: yaw then pitch
+        self._orientation = (1.0, 0.0, 0.0, 0.0)
+        if new_yaw != 0:
+            yaw_q = _quat_from_axis_angle((0, 0, 1), -math.degrees(new_yaw))
+            self._orientation = _quat_mul(self._orientation, yaw_q)
+        if current_pitch != 0:
+            right = self._right()
+            pitch_q = _quat_from_axis_angle(right, -math.degrees(current_pitch))
+            self._orientation = _quat_mul(pitch_q, self._orientation)
 
         # Renormalize
         n = math.sqrt(sum(c*c for c in self._orientation))
