@@ -1,12 +1,17 @@
 """Tests for viewport logic (Camera, format registry, mesh loading)."""
 
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch, MagicMock, PropertyMock
 
 import numpy as np
 import pytest
 
+from PySide6.QtCore import Qt, QPoint, QPointF
+from PySide6.QtGui import QMouseEvent, QWheelEvent
+from PySide6.QtTest import QTest
+
 from viewport import Camera, Viewport, _quat_rotate_vec
+from input_manager import InputManager
 from FileInterfaces.base import MeshData
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -119,3 +124,146 @@ class TestViewport:
         vp = Viewport()
         with pytest.raises(ValueError, match="No format support"):
             vp.load_mesh("model.xyz")
+
+
+class TestCameraTurntable:
+    def test_turntable_preserves_pitch(self):
+        cam = Camera()
+        initial_pitch = cam.pitch
+        cam.turntable(100, 0)
+        assert abs(cam.pitch - initial_pitch) < 0.01
+
+    def test_turntable_changes_yaw(self):
+        cam = Camera()
+        initial_yaw = cam.yaw
+        cam.turntable(100, 0)
+        assert abs(cam.yaw - initial_yaw) > 1.0
+
+    def test_turntable_same_direction_as_orbit(self):
+        c1 = Camera()
+        c2 = Camera()
+        c1.orbit(50, 0)
+        c2.turntable(50, 0)
+        # Both should increase yaw from 45
+        assert c1.yaw > 45.0
+        assert c2.yaw > 45.0
+
+
+class TestKeybindingActions:
+    """Verify that each keybinding correctly reaches its camera action
+    by simulating mouse/key events on the Viewport widget."""
+
+    def _make_mouse_event(self, event_type, pos, button, modifiers):
+        """Create a QMouseEvent."""
+        return QMouseEvent(
+            event_type,
+            QPointF(pos[0], pos[1]),
+            button,
+            button,
+            modifiers,
+        )
+
+    def test_orbit_binding_moves_camera(self, qapp):
+        """Right-click drag should trigger orbit (change yaw/pitch)."""
+        vp = Viewport()
+        initial_yaw = vp.camera.yaw
+        initial_pitch = vp.camera.pitch
+
+        # Simulate right-click press at (100, 100)
+        press = self._make_mouse_event(
+            QMouseEvent.Type.MouseButtonPress, (100, 100),
+            Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier,
+        )
+        vp.mousePressEvent(press)
+        assert vp._active_binding is not None
+        assert vp._active_binding.command == "viewport.orbit"
+
+        # Simulate drag to (150, 120)
+        move = self._make_mouse_event(
+            QMouseEvent.Type.MouseMove, (150, 120),
+            Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier,
+        )
+        vp.mouseMoveEvent(move)
+
+        assert vp.camera.yaw != initial_yaw or vp.camera.pitch != initial_pitch
+
+    def test_turntable_binding_moves_camera(self, qapp):
+        """Shift+Right-click drag should trigger turntable (yaw changes, pitch stays)."""
+        vp = Viewport()
+        initial_yaw = vp.camera.yaw
+        initial_pitch = vp.camera.pitch
+
+        press = self._make_mouse_event(
+            QMouseEvent.Type.MouseButtonPress, (100, 100),
+            Qt.MouseButton.RightButton, Qt.KeyboardModifier.ShiftModifier,
+        )
+        vp.mousePressEvent(press)
+        assert vp._active_binding is not None
+        assert vp._active_binding.command == "viewport.turntable"
+
+        move = self._make_mouse_event(
+            QMouseEvent.Type.MouseMove, (200, 100),
+            Qt.MouseButton.RightButton, Qt.KeyboardModifier.ShiftModifier,
+        )
+        vp.mouseMoveEvent(move)
+
+        assert abs(vp.camera.yaw - initial_yaw) > 1.0
+        assert abs(vp.camera.pitch - initial_pitch) < 0.01
+
+    def test_pan_binding_moves_target(self, qapp):
+        """Middle-click drag should trigger pan (move camera target)."""
+        vp = Viewport()
+
+        press = self._make_mouse_event(
+            QMouseEvent.Type.MouseButtonPress, (100, 100),
+            Qt.MouseButton.MiddleButton, Qt.KeyboardModifier.NoModifier,
+        )
+        vp.mousePressEvent(press)
+        assert vp._active_binding is not None
+        assert vp._active_binding.command == "viewport.pan"
+
+        move = self._make_mouse_event(
+            QMouseEvent.Type.MouseMove, (150, 100),
+            Qt.MouseButton.MiddleButton, Qt.KeyboardModifier.NoModifier,
+        )
+        vp.mouseMoveEvent(move)
+
+        assert not np.allclose(vp.camera.target, 0.0)
+
+    def test_zoom_binding_changes_distance(self, qapp):
+        """Scroll wheel should trigger zoom (change distance)."""
+        vp = Viewport()
+        initial_dist = vp.camera.distance
+
+        wheel = QWheelEvent(
+            QPointF(100, 100),
+            QPointF(100, 100),
+            QPoint(0, 120),
+            QPoint(0, 120),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        vp.wheelEvent(wheel)
+
+        assert vp.camera.distance != initial_dist
+
+    def test_reset_binding_resets_camera(self, qapp):
+        """'R' key should reset camera to defaults via InputManager callback."""
+        vp = Viewport()
+        im = vp._input
+
+        # Register the reset callback as main.py does
+        im.register("viewport.reset", vp.reset_camera)
+
+        # Move camera away from default
+        vp.camera.orbit(100, 50)
+        vp.camera.zoom(50)
+
+        # Fire the reset command
+        im.fire("viewport.reset")
+
+        assert abs(vp.camera.yaw - 45.0) < 5.0
+        assert abs(vp.camera.pitch - 30.0) < 5.0
+        assert vp.camera.distance == 5.0
