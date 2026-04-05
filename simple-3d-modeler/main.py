@@ -36,6 +36,7 @@ class MainWindow(QMainWindow):
         # Register keyboard commands
         self.input_manager.register("file.open", self.viewport.open_file_dialog)
         self.input_manager.register("file.quit", self.close)
+        self.input_manager.register("viewport.reset", self.viewport.reset_camera)
 
         # File menu
         file_menu = self.menuBar().addMenu("File")
