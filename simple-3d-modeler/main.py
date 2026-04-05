@@ -100,6 +100,16 @@ class MainWindow(QMainWindow):
         for panel in self.docks.panels.values():
             view_menu.addAction(panel.toggleViewAction())
 
+        view_menu.addSeparator()
+        axis_colors_action = QAction("Axis Colors", self)
+        axis_colors_action.setCheckable(True)
+        axis_colors_action.setChecked(True)
+        axis_colors_action.toggled.connect(self._on_axis_colors_toggled)
+        view_menu.addAction(axis_colors_action)
+
+    def _on_axis_colors_toggled(self, checked: bool):
+        self.viewport.axis_colors = checked
+
         # Restore workspace (layout + last file)
         self.workspace.restore_layout(self)
         last_file = self.workspace.last_file
