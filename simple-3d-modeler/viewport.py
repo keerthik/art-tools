@@ -86,14 +86,21 @@ class Camera:
     # Z-up to Y-up conversion (rotate -90° around X)
     _ZUP_TO_YUP = _quat_from_axis_angle((1, 0, 0), -90)
 
-    def __init__(self):
-        self.distance = 5.0
-        self.target = np.array([0.0, 0.0, 0.0])  # pan target in world Z-up
+    def __init__(self, position=(0.0, 0.0, 0.0), rotation=(45.0, 30.0, 0.0), distance=5.0):
+        """Create a camera.
 
-        # Start looking along +Y, then orbit to yaw=45, pitch=30
+        Args:
+            position: Target point (x, y, z) in world Z-up space.
+            rotation: Euler angles (yaw, pitch, roll) in degrees.
+            distance: Distance from target.
+        """
+        self.distance = float(distance)
+        self.target = np.array(position, dtype=np.float64)
+
+        yaw, pitch, _roll = rotation
         self._orientation = (1.0, 0.0, 0.0, 0.0)  # identity
-        self.orbit(90, 0)   # yaw 45°  (90 px * 0.5 = 45°)
-        self.orbit(0, -60)  # pitch 30° (60 px * 0.5 = 30° elevation)
+        self.orbit(yaw * 2, 0)     # yaw (dx * 0.5 = yaw°)
+        self.orbit(0, -pitch * 2)  # pitch (dy * 0.5 = pitch°)
 
     @property
     def yaw(self) -> float:
@@ -173,7 +180,7 @@ class Viewport(BlunderMixin, QOpenGLWidget):
                  workspace: Workspace | None = None,
                  prefs: PreferenceManager | None = None, parent=None):
         QOpenGLWidget.__init__(self, parent)
-        self.camera = Camera()
+        self.camera = None  # set by _make_camera below
         self._last_mouse_pos = QPoint()
         self._active_binding: ParsedBinding | None = None
         self._mesh_data: MeshData | None = None
@@ -184,6 +191,7 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         self._input = input_manager or InputManager()
         self._workspace = workspace or Workspace()
         self._prefs = prefs or PreferenceManager()
+        self.camera = self._make_camera()
 
         # Build format support registry
         self._supports: list[FileFormatSupport] = get_all_supports()
@@ -194,9 +202,18 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         exts = " ".join(f"*.{e}" for e in self._supported_extensions)
         return f"3D Models ({exts});;All Files (*)"
 
+    def _make_camera(self) -> Camera:
+        """Create a Camera from the default_camera preference."""
+        cfg = self._prefs.default_camera
+        return Camera(
+            position=cfg.get("position", [0, 0, 0]),
+            rotation=cfg.get("rotation", [45, 30, 0]),
+            distance=cfg.get("distance", 5.0),
+        )
+
     def reset_camera(self):
-        """Reset the camera to its default orientation and position."""
-        self.camera = Camera()
+        """Reset the camera to the default orientation and position."""
+        self.camera = self._make_camera()
         self.update()
 
     # --- Mesh loading ---
@@ -217,7 +234,7 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         self._workspace.last_file = filepath
         self._workspace.last_folder = str(Path(filepath).parent)
         self._workspace.save()
-        self.camera = Camera()
+        self.camera = self._make_camera()
         self.update()
 
     def open_file_dialog(self):
