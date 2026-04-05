@@ -31,6 +31,7 @@ DEFAULT_KEYBINDINGS = [
     {"key": "ctrl+o", "command": "file.open"},
     {"key": "ctrl+q", "command": "file.quit"},
     {"key": "mouse.left", "command": "viewport.orbit", "scale": ["mouse.x", "mouse.y"]},
+    {"key": "shift+mouse.left", "command": "viewport.turntable", "scale": ["mouse.x"]},
     {"key": "mouse.right", "command": "viewport.pan", "scale": ["mouse.x"]},
     {"key": "mouse.scroll", "command": "viewport.zoom", "scale": ["mouse.scroll_y"]},
     {"key": "r", "command": "viewport.reset"},
