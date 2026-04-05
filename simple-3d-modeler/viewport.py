@@ -170,6 +170,15 @@ class Camera:
         self.distance *= 1.0 + dy * 0.005
         self.distance = max(0.1, min(500.0, self.distance))
 
+    def turntable(self, dx: float, dy: float):
+        """Rotate around world Z axis only, maintaining current pitch/height."""
+        yaw_q = _quat_from_axis_angle((0, 0, 1), -dx * 0.5)
+        self._orientation = _quat_mul(self._orientation, yaw_q)
+
+        # Renormalize
+        n = math.sqrt(sum(c*c for c in self._orientation))
+        self._orientation = tuple(c / n for c in self._orientation)
+
 
 class Viewport(BlunderMixin, QOpenGLWidget):
     """OpenGL 3D viewport with mouse orbit/pan/zoom and mesh display."""
@@ -186,6 +195,7 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         self._mesh_data: MeshData | None = None
         self._axis_colors = True
         self._lit = False
+        self._show_turntable_axis = False
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         # Input, workspace & preferences
@@ -278,6 +288,9 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         self.camera.apply()
         self._draw_grid()
 
+        if self._show_turntable_axis:
+            self._draw_turntable_axis()
+
         if self._mesh_data is not None:
             self._draw_mesh()
         else:
@@ -324,6 +337,18 @@ class Viewport(BlunderMixin, QOpenGLWidget):
             glVertex3fv([-extent, i, 0])
             glVertex3fv([extent, i, 0])
         glEnd()
+        glEnable(GL_LIGHTING)
+
+    def _draw_turntable_axis(self):
+        """Draw a blue vertical line through the origin along +Z."""
+        glDisable(GL_LIGHTING)
+        glColor4f(0.3, 0.4, 1.0, 1.0)
+        glLineWidth(2.0)
+        glBegin(GL_LINES)
+        glVertex3fv([0, 0, -50])
+        glVertex3fv([0, 0, 50])
+        glEnd()
+        glLineWidth(1.0)
         glEnable(GL_LIGHTING)
 
     def _draw_mesh(self):
@@ -392,12 +417,14 @@ class Viewport(BlunderMixin, QOpenGLWidget):
 
     _MOUSE_ACTIONS = {
         "viewport.orbit": lambda cam, dx, dy: cam.orbit(dx, dy),
+        "viewport.turntable": lambda cam, dx, dy: cam.turntable(dx, dy),
         "viewport.pan": lambda cam, dx, dy: cam.pan(dx, dy),
         "viewport.zoom": lambda cam, dx, dy: cam.zoom(dy),
     }
 
     _COMMAND_SPEED_PREF = {
         "viewport.orbit": "rotate_speed",
+        "viewport.turntable": "rotate_speed",
         "viewport.pan": "pan_speed",
         "viewport.zoom": "zoom_speed",
     }
@@ -411,8 +438,14 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         self._active_binding = self._input.binding_for_mouse(
             event.button(), event.modifiers()
         )
+        if self._active_binding and self._active_binding.command == "viewport.turntable":
+            self._show_turntable_axis = True
+            self.update()
 
     def mouseReleaseEvent(self, event: QMouseEvent):
+        if self._active_binding and self._active_binding.command == "viewport.turntable":
+            self._show_turntable_axis = False
+            self.update()
         self._active_binding = None
 
     def mouseMoveEvent(self, event: QMouseEvent):
@@ -447,5 +480,14 @@ class Viewport(BlunderMixin, QOpenGLWidget):
             self.update()
 
     def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Shift:
+            self._show_turntable_axis = True
+            self.update()
         self._input.try_key(Qt.Key(event.key()), event.modifiers())
         super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event):
+        if event.key() == Qt.Key.Key_Shift:
+            self._show_turntable_axis = False
+            self.update()
+        super().keyReleaseEvent(event)
