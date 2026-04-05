@@ -70,31 +70,49 @@ class Workspace:
         with open(self._path, "w") as f:
             json.dump(self._data, f, indent=4)
 
+    # --- Path helpers ---
+
+    @staticmethod
+    def _to_posix(filepath: str | None) -> str | None:
+        """Convert a file path to POSIX (forward-slash) format for storage."""
+        if filepath is None:
+            return None
+        return Path(filepath).as_posix()
+
+    @staticmethod
+    def _to_native(filepath: str | None) -> str | None:
+        """Convert a stored POSIX path back to the native OS format."""
+        if filepath is None:
+            return None
+        return str(Path(filepath))
+
     # --- Last opened file ---
 
     @property
     def last_file(self) -> str | None:
-        path = self._data.get("last_file")
-        if path and Path(path).exists():
-            return path
+        stored = self._data.get("last_file")
+        native = self._to_native(stored)
+        if native and Path(native).exists():
+            return native
         return None
 
     @last_file.setter
     def last_file(self, filepath: str | None):
-        self._data["last_file"] = filepath
+        self._data["last_file"] = self._to_posix(filepath)
 
     # --- Last browsed folder ---
 
     @property
     def last_folder(self) -> str | None:
-        folder = self._data.get("last_folder")
-        if folder and Path(folder).is_dir():
-            return folder
+        stored = self._data.get("last_folder")
+        native = self._to_native(stored)
+        if native and Path(native).is_dir():
+            return native
         return None
 
     @last_folder.setter
     def last_folder(self, folder: str | None):
-        self._data["last_folder"] = folder
+        self._data["last_folder"] = self._to_posix(folder)
 
     # --- Window layout (geometry + dock state) ---
 
