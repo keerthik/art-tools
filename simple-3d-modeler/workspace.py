@@ -114,6 +114,16 @@ class Workspace:
     def last_folder(self, folder: str | None):
         self._data["last_folder"] = self._to_posix(folder)
 
+    # --- View flags ---
+
+    @property
+    def lit(self) -> bool:
+        return self._data.get("lit", False)
+
+    @lit.setter
+    def lit(self, value: bool):
+        self._data["lit"] = value
+
     # --- Window layout (geometry + dock state) ---
 
     def save_layout(self, window: QMainWindow):
