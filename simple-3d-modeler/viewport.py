@@ -32,7 +32,11 @@ from workspace import Workspace
 
 
 class Camera:
-    """Orbit camera controlled by mouse input."""
+    """Orbit camera with Z-up coordinate system (Unreal Engine convention).
+
+    World axes: X = right/forward, Y = left/right, Z = up.
+    The grid lies on the XY plane. Yaw orbits around Z.
+    """
 
     def __init__(self):
         self.yaw = 45.0
@@ -46,6 +50,7 @@ class Camera:
         glTranslatef(0, 0, -self.distance)
         glRotatef(self.pitch, 1, 0, 0)
         glRotatef(self.yaw, 0, 1, 0)
+        glRotatef(-90, 1, 0, 0)  # Z-up world -> Y-up OpenGL
         glTranslatef(self.pan_x, self.pan_y, self.pan_z)
 
     def orbit(self, dx: float, dy: float):
@@ -58,18 +63,18 @@ class Camera:
         yaw_rad = math.radians(self.yaw)
         pitch_rad = math.radians(self.pitch)
 
-        # Camera-local right vector (screen horizontal -> world)
-        right_x = math.cos(yaw_rad)
-        right_z = -math.sin(yaw_rad)
+        # Camera-local right vector (screen horizontal -> world Z-up)
+        right_x = -math.sin(yaw_rad)
+        right_y = math.cos(yaw_rad)
 
-        # Camera-local up vector (screen vertical -> world)
-        up_x = -math.sin(pitch_rad) * math.sin(yaw_rad)
-        up_y = math.cos(pitch_rad)
-        up_z = -math.sin(pitch_rad) * math.cos(yaw_rad)
+        # Camera-local up vector (screen vertical -> world Z-up)
+        up_x = -math.sin(pitch_rad) * math.cos(yaw_rad)
+        up_y = -math.sin(pitch_rad) * math.sin(yaw_rad)
+        up_z = math.cos(pitch_rad)
 
-        self.pan_x += (-dx * right_x + dy * up_x) * speed
-        self.pan_y += (dy * up_y) * speed
-        self.pan_z += (-dx * right_z + dy * up_z) * speed
+        self.pan_x += (dx * right_x + dy * up_x) * speed
+        self.pan_y += (dx * right_y + dy * up_y) * speed
+        self.pan_z += (dy * up_z) * speed
 
     def zoom(self, dy: float):
         self.distance *= 1.0 + dy * 0.005
@@ -181,27 +186,27 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         self.update()
 
     def _draw_grid(self):
-        """Draw a reference grid on the XZ plane."""
+        """Draw a reference grid on the XY plane (Z-up)."""
         glDisable(GL_LIGHTING)
         extent = 5
         glLineWidth(1.0)
         glBegin(GL_LINES)
         for i in range(-extent, extent + 1):
-            # Lines parallel to Z axis (X = i)
+            # Lines parallel to Y axis (X = i)
             if self._axis_colors and (i == -extent or i == extent):
                 glColor4f(0.8, 0.2, 0.2, 1.0)  # Red for X-axis edges
             else:
                 glColor4f(0.35, 0.35, 0.35, 1.0)
-            glVertex3fv([i, 0, -extent])
-            glVertex3fv([i, 0, extent])
+            glVertex3fv([i, -extent, 0])
+            glVertex3fv([i, extent, 0])
 
-            # Lines parallel to X axis (Z = i)
+            # Lines parallel to X axis (Y = i)
             if self._axis_colors and (i == -extent or i == extent):
-                glColor4f(0.2, 0.8, 0.2, 1.0)  # Green for Z-axis edges
+                glColor4f(0.2, 0.8, 0.2, 1.0)  # Green for Y-axis edges
             else:
                 glColor4f(0.35, 0.35, 0.35, 1.0)
-            glVertex3fv([-extent, 0, i])
-            glVertex3fv([extent, 0, i])
+            glVertex3fv([-extent, i, 0])
+            glVertex3fv([extent, i, 0])
         glEnd()
         glEnable(GL_LIGHTING)
 
