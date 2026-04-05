@@ -90,24 +90,23 @@ class Camera:
         self.distance = 5.0
         self.target = np.array([0.0, 0.0, 0.0])  # pan target in world Z-up
 
-        # Build initial orientation from yaw=45, pitch=30
-        yaw_q = _quat_from_axis_angle((0, 0, 1), 45)
-        pitch_q = _quat_from_axis_angle((1, 0, 0), -30)
-        self._orientation = _quat_mul(pitch_q, yaw_q)  # pitch applied in camera-local frame
+        # Start looking along +Y, then orbit to yaw=45, pitch=30
+        self._orientation = (1.0, 0.0, 0.0, 0.0)  # identity
+        self.orbit(90, 0)   # yaw 45°  (90 px * 0.5 = 45°)
+        self.orbit(0, -60)  # pitch 30° (60 px * 0.5 = 30° elevation)
 
     @property
     def yaw(self) -> float:
-        """Extract approximate yaw for compatibility (e.g. tests)."""
-        # Forward vector projected onto XY plane
+        """Extract approximate yaw (degrees). 0 = looking along +Y."""
         fwd = _quat_rotate_vec(self._orientation, (0, 1, 0))
-        return math.degrees(math.atan2(-fwd[0], fwd[1]))
+        return math.degrees(math.atan2(fwd[0], fwd[1]))
 
     @property
     def pitch(self) -> float:
-        """Extract approximate pitch for compatibility (e.g. tests)."""
+        """Extract approximate pitch (degrees). Positive = elevated above horizon."""
         fwd = _quat_rotate_vec(self._orientation, (0, 1, 0))
         horiz = math.sqrt(fwd[0]**2 + fwd[1]**2)
-        return math.degrees(math.atan2(fwd[2], horiz))
+        return math.degrees(math.atan2(-fwd[2], horiz))
 
     def apply(self):
         # Compose: pull back, then camera orientation, then Z-up→Y-up, then translate to target
