@@ -118,12 +118,6 @@ class MainWindow(QMainWindow):
         lit_action.toggled.connect(self._on_lit_toggled)
         view_menu.addAction(lit_action)
 
-    def _on_axis_colors_toggled(self, checked: bool):
-        self.viewport.axis_colors = checked
-
-    def _on_lit_toggled(self, checked: bool):
-        self.viewport.lit = checked
-
         # Restore workspace (layout + last file)
         self.workspace.restore_layout(self)
         last_file = self.workspace.last_file
@@ -132,6 +126,12 @@ class MainWindow(QMainWindow):
                 self.viewport.load_mesh(last_file)
             except Exception:
                 pass
+
+    def _on_axis_colors_toggled(self, checked: bool):
+        self.viewport.axis_colors = checked
+
+    def _on_lit_toggled(self, checked: bool):
+        self.viewport.lit = checked
 
     def closeEvent(self, event):
         self.workspace.save_layout(self)
