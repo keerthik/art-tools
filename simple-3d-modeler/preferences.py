@@ -17,6 +17,11 @@ DEFAULTS = {
     "zoom_speed": 1.0,
     "pan_speed": 1.0,
     "rotate_speed": 1.0,
+    "default_camera": {
+        "position": [0.0, 0.0, 0.0],
+        "rotation": [45.0, 30.0, 0.0],
+        "distance": 5.0,
+    },
 }
 
 
@@ -73,6 +78,11 @@ class PreferenceManager:
     @property
     def rotate_speed(self) -> float:
         return float(self.get("rotate_speed", 1.0))
+
+    @property
+    def default_camera(self) -> dict:
+        """Return default camera config with position, rotation (yaw, pitch, roll), distance."""
+        return self.get("default_camera", DEFAULTS["default_camera"])
 
     # --- Config editing ---
 
