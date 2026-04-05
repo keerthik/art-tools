@@ -45,9 +45,10 @@ Open a model via **File > Open** (Ctrl+O). Supported formats are determined at r
 
 Default bindings (customizable via **File > Keybindings**):
 
-- **Left-click drag** — Rotate (scales with mouse.x, mouse.y)
-- **Right-click drag** — Pan (scales with mouse.x)
-- **Middle-click drag** — Zoom (scales with mouse.y)
+- **Right-click drag** — Rotate (scales with mouse.x, mouse.y)
+- **Shift+Right-click drag** — Turntable (yaw only, maintains pitch; blue Z-axis shown)
+- **Middle-click drag** — Pan (scales with mouse.x)
+- **Scroll wheel** — Zoom (scales with mouse.scroll_y)
 
 ### Keybindings
 
