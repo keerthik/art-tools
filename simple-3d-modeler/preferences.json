@@ -1,5 +1,10 @@
 {
     "zoom_speed": -10.0,
     "pan_speed": 1.0,
-    "rotate_speed": -1.0
+    "rotate_speed": -1.0,
+    "default_camera": {
+        "position": [0.0, 0.0, 0.0],
+        "rotation": [45.0, 30.0, 0.0],
+        "distance": 5.0
+    }
 }
