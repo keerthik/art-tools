@@ -12,6 +12,8 @@ support directory under the package name **blunder**.
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
 from base64 import b64decode, b64encode
 from pathlib import Path
@@ -116,3 +118,15 @@ class Workspace:
             window.restoreState(QByteArray.fromBase64(state.encode("ascii")))
             restored = True
         return restored
+
+    # --- Config editing ---
+
+    def open_in_editor(self):
+        """Open the workspace JSON file in the system default editor."""
+        path = str(self._path)
+        if sys.platform == "win32":
+            os.startfile(path)
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", path])
+        else:
+            subprocess.Popen(["xdg-open", path])
