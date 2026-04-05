@@ -13,6 +13,11 @@
         "scale": ["mouse.x", "mouse.y"]
     },
     {
+        "key": "shift+mouse.right",
+        "command": "viewport.turntable",
+        "scale": ["mouse.x"]
+    },
+    {
         "key": "mouse.middle",
         "command": "viewport.pan",
         "scale": ["mouse.x"]
