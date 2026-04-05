@@ -89,6 +89,7 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         self._last_mouse_pos = QPoint()
         self._active_binding: ParsedBinding | None = None
         self._mesh_data: MeshData | None = None
+        self._axis_colors = True
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         # Input, workspace & preferences
@@ -170,16 +171,35 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         else:
             self._draw_supported_formats()
 
+    @property
+    def axis_colors(self) -> bool:
+        return self._axis_colors
+
+    @axis_colors.setter
+    def axis_colors(self, value: bool):
+        self._axis_colors = value
+        self.update()
+
     def _draw_grid(self):
         """Draw a reference grid on the XZ plane."""
         glDisable(GL_LIGHTING)
-        glColor4f(0.35, 0.35, 0.35, 1.0)
+        extent = 5
         glLineWidth(1.0)
         glBegin(GL_LINES)
-        extent = 5
         for i in range(-extent, extent + 1):
+            # Lines parallel to Z axis (X = i)
+            if self._axis_colors and (i == -extent or i == extent):
+                glColor4f(0.8, 0.2, 0.2, 1.0)  # Red for X-axis edges
+            else:
+                glColor4f(0.35, 0.35, 0.35, 1.0)
             glVertex3fv([i, 0, -extent])
             glVertex3fv([i, 0, extent])
+
+            # Lines parallel to X axis (Z = i)
+            if self._axis_colors and (i == -extent or i == extent):
+                glColor4f(0.2, 0.8, 0.2, 1.0)  # Green for Z-axis edges
+            else:
+                glColor4f(0.35, 0.35, 0.35, 1.0)
             glVertex3fv([-extent, 0, i])
             glVertex3fv([extent, 0, i])
         glEnd()
