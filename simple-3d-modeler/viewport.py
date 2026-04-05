@@ -12,7 +12,7 @@ from PySide6.QtGui import QMouseEvent, QWheelEvent
 
 from OpenGL.GL import (
     glClear, glClearColor, glEnable, glDisable, glViewport,
-    glMatrixMode, glLoadIdentity, glOrtho,
+    glMatrixMode, glLoadIdentity, glOrtho, glMultMatrixf,
     glTranslatef, glRotatef, glScalef, glBegin, glEnd, glVertex3fv, glNormal3fv,
     glColor3f, glColor4f, glLineWidth, glRasterPos2f,
     GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT, GL_DEPTH_TEST, GL_LIGHTING,
@@ -31,50 +31,134 @@ from preferences import PreferenceManager
 from workspace import Workspace
 
 
+def _quat_mul(a, b):
+    """Multiply two quaternions (w, x, y, z)."""
+    aw, ax, ay, az = a
+    bw, bx, by, bz = b
+    return (
+        aw * bw - ax * bx - ay * by - az * bz,
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+    )
+
+
+def _quat_from_axis_angle(axis, angle_deg):
+    """Create a quaternion (w, x, y, z) from an axis and angle in degrees."""
+    half = math.radians(angle_deg) * 0.5
+    s = math.sin(half)
+    c = math.cos(half)
+    return (c, axis[0] * s, axis[1] * s, axis[2] * s)
+
+
+def _quat_conjugate(q):
+    return (q[0], -q[1], -q[2], -q[3])
+
+
+def _quat_rotate_vec(q, v):
+    """Rotate a 3D vector by a quaternion."""
+    qv = (0.0, v[0], v[1], v[2])
+    r = _quat_mul(_quat_mul(q, qv), _quat_conjugate(q))
+    return (r[1], r[2], r[3])
+
+
+def _quat_to_matrix4(q):
+    """Convert quaternion to a 4x4 rotation matrix (column-major for OpenGL)."""
+    w, x, y, z = q
+    return [
+        1 - 2*(y*y + z*z),  2*(x*y + w*z),      2*(x*z - w*y),      0,
+        2*(x*y - w*z),      1 - 2*(x*x + z*z),  2*(y*z + w*x),      0,
+        2*(x*z + w*y),      2*(y*z - w*x),       1 - 2*(x*x + y*y), 0,
+        0,                  0,                    0,                   1,
+    ]
+
+
 class Camera:
     """Orbit camera with Z-up coordinate system (Unreal Engine convention).
 
-    World axes: X = right/forward, Y = left/right, Z = up.
-    The grid lies on the XY plane. Yaw orbits around Z.
+    Uses quaternions internally for orientation to avoid gimbal lock and
+    ensure pan/orbit vectors are always correct.
+
+    World axes: X = forward, Y = right, Z = up.
+    The grid lies on the XY plane.
     """
 
+    # Z-up to Y-up conversion (rotate -90° around X)
+    _ZUP_TO_YUP = _quat_from_axis_angle((1, 0, 0), -90)
+
     def __init__(self):
-        self.yaw = 45.0
-        self.pitch = 30.0
         self.distance = 5.0
-        self.pan_x = 0.0
-        self.pan_y = 0.0
-        self.pan_z = 0.0
+        self.target = np.array([0.0, 0.0, 0.0])  # pan target in world Z-up
+
+        # Build initial orientation from yaw=45, pitch=30
+        yaw_q = _quat_from_axis_angle((0, 0, 1), 45)
+        pitch_q = _quat_from_axis_angle((1, 0, 0), -30)
+        self._orientation = _quat_mul(pitch_q, yaw_q)  # pitch applied in camera-local frame
+
+    @property
+    def yaw(self) -> float:
+        """Extract approximate yaw for compatibility (e.g. tests)."""
+        # Forward vector projected onto XY plane
+        fwd = _quat_rotate_vec(self._orientation, (0, 1, 0))
+        return math.degrees(math.atan2(-fwd[0], fwd[1]))
+
+    @property
+    def pitch(self) -> float:
+        """Extract approximate pitch for compatibility (e.g. tests)."""
+        fwd = _quat_rotate_vec(self._orientation, (0, 1, 0))
+        horiz = math.sqrt(fwd[0]**2 + fwd[1]**2)
+        return math.degrees(math.atan2(fwd[2], horiz))
 
     def apply(self):
+        # Compose: pull back, then camera orientation, then Z-up→Y-up, then translate to target
         glTranslatef(0, 0, -self.distance)
-        glRotatef(self.pitch, 1, 0, 0)
-        glRotatef(self.yaw, 0, 1, 0)
-        glRotatef(-90, 1, 0, 0)  # Z-up world -> Y-up OpenGL
-        glTranslatef(self.pan_x, self.pan_y, self.pan_z)
+
+        # Camera orientation converted to GL Y-up space
+        gl_quat = _quat_mul(self._orientation, self._ZUP_TO_YUP)
+        # We need the inverse (conjugate) since this is a view matrix
+        view_rot = _quat_conjugate(gl_quat)
+        glMultMatrixf(_quat_to_matrix4(view_rot))
+
+        glTranslatef(self.target[0], self.target[1], self.target[2])
+
+    def _right(self):
+        """Camera-local right vector in world Z-up space."""
+        return _quat_rotate_vec(self._orientation, (1, 0, 0))
+
+    def _up(self):
+        """Camera-local up vector in world Z-up space."""
+        return _quat_rotate_vec(self._orientation, (0, 0, 1))
 
     def orbit(self, dx: float, dy: float):
-        self.yaw += dx * 0.5
-        self.pitch += dy * 0.5
-        self.pitch = max(-90, min(90, self.pitch))
+        # Yaw: always rotate around world Z (up)
+        yaw_q = _quat_from_axis_angle((0, 0, 1), -dx * 0.5)
+        self._orientation = _quat_mul(self._orientation, yaw_q)
+
+        # Pitch: rotate around camera-local right axis, clamped
+        current_pitch = self.pitch
+        pitch_delta = dy * 0.5
+        new_pitch = current_pitch - pitch_delta
+        if new_pitch > 89.0:
+            pitch_delta = current_pitch - 89.0
+        elif new_pitch < -89.0:
+            pitch_delta = current_pitch + 89.0
+
+        right = self._right()
+        pitch_q = _quat_from_axis_angle(right, pitch_delta)
+        self._orientation = _quat_mul(pitch_q, self._orientation)
+
+        # Renormalize to prevent drift
+        n = math.sqrt(sum(c*c for c in self._orientation))
+        self._orientation = tuple(c / n for c in self._orientation)
 
     def pan(self, dx: float, dy: float):
         speed = self.distance * 0.002
-        yaw_rad = math.radians(self.yaw)
-        pitch_rad = math.radians(self.pitch)
+        right = self._right()
+        up = self._up()
 
-        # Camera-local right vector (screen horizontal -> world Z-up)
-        right_x = -math.sin(yaw_rad)
-        right_y = math.cos(yaw_rad)
-
-        # Camera-local up vector (screen vertical -> world Z-up)
-        up_x = -math.sin(pitch_rad) * math.cos(yaw_rad)
-        up_y = -math.sin(pitch_rad) * math.sin(yaw_rad)
-        up_z = math.cos(pitch_rad)
-
-        self.pan_x += (dx * right_x + dy * up_x) * speed
-        self.pan_y += (dx * right_y + dy * up_y) * speed
-        self.pan_z += (dy * up_z) * speed
+        self.target[0] += (dx * right[0] + dy * up[0]) * speed
+        self.target[1] += (dx * right[1] + dy * up[1]) * speed
+        self.target[2] += (dx * right[2] + dy * up[2]) * speed
 
     def zoom(self, dy: float):
         self.distance *= 1.0 + dy * 0.005
