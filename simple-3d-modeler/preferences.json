@@ -1,5 +1,5 @@
 {
-    "zoom_speed": 10.0,
+    "zoom_speed": -10.0,
     "pan_speed": 1.0,
-    "rotate_speed": 1.0
+    "rotate_speed": -1.0
 }
