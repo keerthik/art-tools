@@ -8,12 +8,12 @@
         "command": "file.quit"
     },
     {
-        "key": "mouse.left",
+        "key": "mouse.right",
         "command": "viewport.orbit",
         "scale": ["mouse.x", "mouse.y"]
     },
     {
-        "key": "mouse.right",
+        "key": "mouse.middle",
         "command": "viewport.pan",
         "scale": ["mouse.x"]
     },
