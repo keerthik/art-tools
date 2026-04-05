@@ -58,6 +58,10 @@ class MainWindow(QMainWindow):
         prefs_action.triggered.connect(self.prefs.open_in_editor)
         file_menu.addAction(prefs_action)
 
+        workspace_action = QAction("Workspace...", self)
+        workspace_action.triggered.connect(self.workspace.open_in_editor)
+        file_menu.addAction(workspace_action)
+
         file_menu.addSeparator()
 
         quit_action = QAction("Quit", self)
