@@ -1,0 +1,20 @@
+The Python files in this directory (parse_fbx.py, data_types.py) are
+derived from Blender's io_scene_fbx addon, originally based on code from
+the assimp project. They are licensed GPL-2.0-or-later.
+
+  SPDX-FileCopyrightText: 2006-2012 assimp team
+  SPDX-FileCopyrightText: 2013 Blender Foundation
+  SPDX-License-Identifier: GPL-2.0-or-later
+
+Source: https://projects.blender.org/blender/blender-addons (path:
+io_scene_fbx/), mirrored at
+https://github.com/blender/blender-addons.
+
+Local modifications:
+- Replaced the dependency on `fbx_utils_threading.MultiThreadedTaskConsumer`
+  with a synchronous in-process shim (see fbx_utils_threading.py).
+  Multithreaded array decompression is not needed for the small
+  meshes this project loads.
+
+Inclusion of these files licenses the entire combined work under
+GPL-2.0-or-later.
