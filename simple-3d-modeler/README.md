@@ -10,8 +10,8 @@ A lightweight Python GUI tool for simple 3D modeling, aimed at game development 
 - Console panel with colored Python traceback output and captured stdout/stderr
 - Pluggable file format system — add new formats by dropping a module into `FileInterfaces/`
 - Supported formats shown in viewport when no file is loaded
-- VS Code-style keybindings via `keybindings.json` with per-axis scale factors
-- User preferences (`preferences.json`) for zoom/pan/rotate speed and default camera
+- VS Code-style keybindings via `assets/config/keybindings.json` with per-axis scale factors
+- User preferences (`assets/config/preferences.json`) for zoom/pan/rotate speed and default camera
 - **View > Lit** toggle for soft lighting (high ambient, no specular)
 - **R** key resets viewport to configurable default camera
 - Workspace persistence (last file, last folder, window/dock layout)
@@ -52,17 +52,17 @@ Default bindings (customizable via **File > Keybindings**):
 
 ### Keybindings
 
-Edit `keybindings.json` (or via **File > Keybindings**). Bindings support a `scale` array to map mouse axes to the action:
+Edit `assets/config/keybindings.json` (or via **File > Keybindings**). Bindings support a `scale` array to map mouse axes to the action:
 
 ```json
 { "key": "mouse.left", "command": "viewport.orbit", "scale": ["mouse.x", "mouse.y"] }
 ```
 
-See `key_names.json` for all valid key/axis names.
+See `assets/config/key_names.json` for all valid key/axis names.
 
 ### Preferences
 
-Edit `preferences.json` (or via **File > Preferences**) to adjust navigation speeds and default camera:
+Edit `assets/config/preferences.json` (or via **File > Preferences**) to adjust navigation speeds and default camera:
 
 ```json
 {
@@ -108,17 +108,20 @@ simple-3d-modeler/
 ├── pyproject.toml             # Project metadata and dependencies
 ├── uv.lock                    # Locked dependency versions
 ├── .python-version            # Pinned Python version (3.12)
-├── keybindings.json           # User-editable keybindings with scale axes
-├── key_names.json             # Reference of valid key/axis names
-├── preferences.json           # Navigation speed and user preferences
-├── blunder_widget.py          # BlunderWidget base class and BlunderMixin
-├── console.py                 # Console panel (colored tracebacks, stdout capture)
-├── dock_system.py             # Dockable panel system (DockPanel, DockManager)
-├── input_manager.py           # VS Code-style keybinding system
 ├── main.py                    # Application entry point and default layout
-├── preferences.py             # PreferenceManager for user settings
 ├── viewport.py                # 3D OpenGL viewport with unlit mesh rendering
 ├── workspace.py               # Workspace persistence (file, folder, layout)
+├── Core/
+│   ├── input_manager.py       # VS Code-style keybinding system
+│   └── preferences.py         # PreferenceManager for user settings
+├── Panels/
+│   ├── panel_base.py          # BlunderWidget base class and BlunderMixin
+│   ├── dock_system.py         # Dockable panel system (DockPanel, DockManager)
+│   └── console_panel.py       # Console panel (colored tracebacks, stdout capture)
+├── assets/config/
+│   ├── keybindings.json       # User-editable keybindings with scale axes
+│   ├── key_names.json         # Reference of valid key/axis names
+│   └── preferences.json       # Navigation speed and user preferences
 ├── FileInterfaces/
 │   ├── __init__.py            # Auto-discovery and extension registry
 │   ├── base.py                # FileFormatSupport base class, MeshData
@@ -127,6 +130,7 @@ simple-3d-modeler/
 └── tests/
     ├── conftest.py            # Shared test fixtures
     ├── fixtures/triangle.fbx  # Test FBX fixture
+    ├── test_core_config.py
     ├── test_dock_system.py
     ├── test_fbx_support.py
     └── test_viewport.py
