@@ -5,7 +5,7 @@ A lightweight Python GUI tool for simple 3D modeling, aimed at game development 
 ## Features
 
 - 3D viewport with orbit/pan/zoom mouse controls
-- FBX and Blender `.blend` file loading with unlit/lit mesh display
+- FBX (binary) and Blender `.blend` file loading with unlit/lit mesh display
 - Dockable panel system (viewport, outliner, properties, tools, console)
 - Console panel with colored Python traceback output and captured stdout/stderr
 - Pluggable file format system — add new formats by dropping a module into `FileInterfaces/`
@@ -39,7 +39,13 @@ uv sync
 uv run python main.py
 ```
 
-Open a model via **File > Open** (Ctrl+O). Supported formats are determined at runtime by the `FileInterfaces/` modules (currently: FBX, Blender).
+Open a model via **File > Open** (Ctrl+O). Supported formats are determined at runtime by the `FileInterfaces/` modules (currently: FBX (binary), Blender).
+
+ASCII FBX files are not supported by the FBX loader. To convert an ASCII FBX to binary, use:
+
+```bash
+python -m tools.ascii_fbx_to_binary input.fbx.ascii output.fbx
+```
 
 ### Viewport Controls
 
@@ -101,6 +107,13 @@ uv run pytest
 
 The format is auto-discovered at startup — no registration needed.
 
+### License note
+
+`FileInterfaces/_blender_fbx/` vendors `parse_fbx.py` and `data_types.py` from
+Blender's `io_scene_fbx` addon (GPL-2.0-or-later). Including this code makes the
+combined project GPL-2.0-or-later as well. See `FileInterfaces/_blender_fbx/LICENSE.txt`
+for details.
+
 ## Structure
 
 ```
@@ -125,11 +138,15 @@ simple-3d-modeler/
 ├── FileInterfaces/
 │   ├── __init__.py            # Auto-discovery and extension registry
 │   ├── base.py                # FileFormatSupport base class, MeshData
-│   ├── fbx_support.py         # FBX loading via ufbx
-│   └── blend_support.py       # Blender .blend loading via blender-asset-tracer
+│   ├── fbx_support.py         # Binary FBX loading via vendored Blender parser
+│   ├── blend_support.py       # Blender .blend loading via blender-asset-tracer
+│   └── _blender_fbx/          # Vendored Blender FBX parser (GPL-2.0-or-later)
+├── tools/
+│   └── ascii_fbx_to_binary.py # ASCII FBX → binary FBX converter (CLI + API)
 └── tests/
-    ├── conftest.py            # Shared test fixtures
-    ├── fixtures/triangle.fbx  # Test FBX fixture
+    ├── conftest.py                  # Shared fixtures (regenerates binary FBX from ASCII)
+    ├── fixtures/triangle.fbx.ascii  # ASCII source for the test triangle
+    ├── test_ascii_fbx_to_binary.py
     ├── test_core_config.py
     ├── test_dock_system.py
     ├── test_fbx_support.py
