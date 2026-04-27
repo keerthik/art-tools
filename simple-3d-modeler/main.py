@@ -1,9 +1,10 @@
 """Simple 3D Modeler – main entry point."""
 
 import sys
+from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction
+from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QApplication, QMainWindow
 
 from Core.input_manager import InputManager
@@ -12,6 +13,25 @@ from Panels.console_panel import Console
 from Panels.dock_system import DockManager, make_placeholder
 from viewport import Viewport
 from workspace import Workspace
+
+ICON_PATH = Path(__file__).parent / "assets" / "icon.svg"
+APP_ID = "blunder.simple-3d-modeler"
+
+
+def _load_app_icon() -> QIcon:
+    icon = QIcon(str(ICON_PATH))
+    # On macOS, set the dock image directly so it doesn't fall back to the
+    # generic Python launcher icon when running via `python main.py`.
+    if sys.platform == "darwin":
+        try:
+            from AppKit import NSApplication, NSImage  # type: ignore[import-not-found]
+
+            ns_image = NSImage.alloc().initByReferencingFile_(str(ICON_PATH))
+            if ns_image is not None:
+                NSApplication.sharedApplication().setApplicationIconImage_(ns_image)
+        except ImportError:
+            pass
+    return icon
 
 
 class MainWindow(QMainWindow):
@@ -145,8 +165,22 @@ class MainWindow(QMainWindow):
 
 
 def main():
+    # Windows: tag the process with an explicit AppUserModelID before any
+    # window is created so the taskbar groups under our own icon instead of
+    # the Python interpreter's.
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+        except (AttributeError, OSError):
+            pass
+
     app = QApplication(sys.argv)
+    icon = _load_app_icon()
+    app.setWindowIcon(icon)
     window = MainWindow()
+    window.setWindowIcon(icon)
     window.show()
     sys.exit(app.exec())
 
