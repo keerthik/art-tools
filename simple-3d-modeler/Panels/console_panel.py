@@ -15,7 +15,7 @@ from PySide6.QtCore import Qt, QObject, Signal
 from PySide6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QVBoxLayout, QTextEdit
 
-from blunder_widget import BlunderWidget
+from Panels.panel_base import BlunderWidget
 
 
 # Regex to detect traceback lines

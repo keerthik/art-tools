@@ -30,7 +30,7 @@ class PreferenceManager:
 
     def __init__(self, config_path: str | Path | None = None):
         if config_path is None:
-            config_path = Path(__file__).parent / "preferences.json"
+            config_path = Path(__file__).resolve().parent.parent / "assets" / "config" / "preferences.json"
         self._path = Path(config_path)
         self._data: dict = {}
         self._load()

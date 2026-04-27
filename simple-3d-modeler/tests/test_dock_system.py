@@ -3,7 +3,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMainWindow
 
-from dock_system import DockManager, DockPanel, make_placeholder
+from Panels.dock_system import DockManager, DockPanel, make_placeholder
 
 
 def test_make_placeholder(qapp):

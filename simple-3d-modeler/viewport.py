@@ -25,9 +25,9 @@ from OpenGL.GLU import gluPerspective
 
 from FileInterfaces import get_all_supports, get_supported_extensions
 from FileInterfaces.base import FileFormatSupport, MeshData
-from blunder_widget import BlunderMixin
-from input_manager import InputManager, ParsedBinding
-from preferences import PreferenceManager
+from Core.input_manager import InputManager, ParsedBinding
+from Core.preferences import PreferenceManager
+from Panels.panel_base import BlunderMixin
 from workspace import Workspace
 
 

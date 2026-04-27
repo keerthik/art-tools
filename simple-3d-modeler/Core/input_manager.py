@@ -135,7 +135,7 @@ class InputManager:
 
     def __init__(self, config_path: str | Path | None = None):
         if config_path is None:
-            config_path = Path(__file__).parent / "keybindings.json"
+            config_path = Path(__file__).resolve().parent.parent / "assets" / "config" / "keybindings.json"
         self._config_path = Path(config_path)
         self._bindings: list[ParsedBinding] = []
         self._raw: list[dict] = []

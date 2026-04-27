@@ -11,7 +11,7 @@ from PySide6.QtGui import QMouseEvent, QWheelEvent
 from PySide6.QtTest import QTest
 
 from viewport import Camera, Viewport, _quat_rotate_vec
-from input_manager import InputManager
+from Core.input_manager import InputManager
 from FileInterfaces.base import MeshData
 
 FIXTURES = Path(__file__).parent / "fixtures"

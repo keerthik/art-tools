@@ -6,10 +6,10 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QMainWindow
 
-from console import Console
-from dock_system import DockManager, make_placeholder
-from input_manager import InputManager
-from preferences import PreferenceManager
+from Core.input_manager import InputManager
+from Core.preferences import PreferenceManager
+from Panels.console_panel import Console
+from Panels.dock_system import DockManager, make_placeholder
 from viewport import Viewport
 from workspace import Workspace
 
