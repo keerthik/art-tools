@@ -131,10 +131,12 @@ simple-3d-modeler/
 │   ├── panel_base.py          # BlunderWidget base class and BlunderMixin
 │   ├── dock_system.py         # Dockable panel system (DockPanel, DockManager)
 │   └── console_panel.py       # Console panel (colored tracebacks, stdout capture)
-├── assets/config/
-│   ├── keybindings.json       # User-editable keybindings with scale axes
-│   ├── key_names.json         # Reference of valid key/axis names
-│   └── preferences.json       # Navigation speed and user preferences
+├── assets/
+│   ├── icon.svg               # App icon (taskbar/dock, set at startup)
+│   └── config/
+│       ├── keybindings.json   # User-editable keybindings with scale axes
+│       ├── key_names.json     # Reference of valid key/axis names
+│       └── preferences.json   # Navigation speed and user preferences
 ├── FileInterfaces/
 │   ├── __init__.py            # Auto-discovery and extension registry
 │   ├── base.py                # FileFormatSupport base class, MeshData
