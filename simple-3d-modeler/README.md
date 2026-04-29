@@ -136,13 +136,18 @@ simple-3d-modeler/
 │   └── config/
 │       ├── keybindings.json   # User-editable keybindings with scale axes
 │       ├── key_names.json     # Reference of valid key/axis names
-│       └── preferences.json   # Navigation speed and user preferences
+│       ├── preferences.json   # Navigation speed and user preferences
+│       └── operations.json    # Catalog of all tool operations (grouped)
 ├── FileInterfaces/
 │   ├── __init__.py            # Auto-discovery and extension registry
 │   ├── base.py                # FileFormatSupport base class, MeshData
 │   ├── fbx_support.py         # Binary FBX loading via vendored Blender parser
 │   ├── blend_support.py       # Blender .blend loading via blender-asset-tracer
 │   └── _blender_fbx/          # Vendored Blender FBX parser (GPL-2.0-or-later)
+├── Project/                   # Project file model (operation history, undo/redo)
+│   ├── project.py             # Project: append/undo/redo/edit/save/load
+│   ├── state.py               # SceneState (immutable, threaded through replay)
+│   └── operations/            # Operation ABC + registry + built-in mesh ops
 ├── tools/
 │   └── ascii_fbx_to_binary.py # ASCII FBX → binary FBX converter (CLI + API)
 └── tests/
@@ -152,5 +157,7 @@ simple-3d-modeler/
     ├── test_core_config.py
     ├── test_dock_system.py
     ├── test_fbx_support.py
+    ├── test_project.py
+    ├── test_project_operations.py
     └── test_viewport.py
 ```
