@@ -6,15 +6,17 @@ A lightweight Python GUI tool for simple 3D modeling, aimed at game development 
 
 - 3D viewport with orbit/pan/zoom mouse controls
 - FBX (binary) and Blender `.blend` file loading with unlit/lit mesh display
+- Project files (`.blunder`) — operation history with undo/redo and editable past ops; replay regenerates the scene
 - Dockable panel system (viewport, outliner, properties, tools, console)
 - Console panel with colored Python traceback output and captured stdout/stderr
 - Pluggable file format system — add new formats by dropping a module into `FileInterfaces/`
 - Supported formats shown in viewport when no file is loaded
 - VS Code-style keybindings via `assets/config/keybindings.json` with per-axis scale factors
+- Operation catalog (`assets/config/operations.json`) groups all tool operations by category and flags which ones are recorded in the project file
 - User preferences (`assets/config/preferences.json`) for zoom/pan/rotate speed and default camera
 - **View > Lit** toggle for soft lighting (high ambient, no specular)
 - **R** key resets viewport to configurable default camera
-- Workspace persistence (last file, last folder, window/dock layout)
+- Workspace persistence (last project, last imported file, last folder, window/dock layout)
 
 ### Planned
 
@@ -39,7 +41,15 @@ uv sync
 uv run python main.py
 ```
 
-Open a model via **File > Open** (Ctrl+O). Supported formats are determined at runtime by the `FileInterfaces/` modules (currently: FBX (binary), Blender).
+**Projects** (`.blunder` files) record an ordered history of mesh operations:
+
+- **File > New Project** (Ctrl+N) — start an empty project
+- **File > Open Project...** (Ctrl+Shift+O) — load a `.blunder` file; the scene is rebuilt by replaying its operations
+- **File > Save Project** (Ctrl+S) / **Save Project As...** (Ctrl+Shift+S)
+- **File > Import Mesh...** (Ctrl+O) — import an FBX/blend; appends a `mesh.load` op to the current project
+- **File > Undo** (Ctrl+Z) / **Redo** (Ctrl+Shift+Z) — move through the project's operation history
+
+Supported import formats are determined at runtime by the `FileInterfaces/` modules (currently: FBX (binary), Blender). The last opened project is reopened automatically on launch.
 
 ASCII FBX files are not supported by the FBX loader. To convert an ASCII FBX to binary, use:
 
