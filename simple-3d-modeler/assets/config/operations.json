@@ -1,0 +1,155 @@
+{
+    "version": 1,
+    "_comment": "Catalog of operations the tool exposes. Operation ids follow the dotted convention used in keybindings.json `command` fields. `recordable: true` means the operation is persisted in the project file's history (see .llm/project_file.md) and the `params` schema is the on-disk shape stored under the op's `params` field.",
+    "groups": {
+        "file": {
+            "description": "Mesh import and application lifecycle.",
+            "operations": [
+                {
+                    "id": "file.open",
+                    "description": "Open a mesh file (FBX, blend) into the current project. Records a mesh.load operation.",
+                    "recordable": false
+                },
+                {
+                    "id": "file.quit",
+                    "description": "Exit the application.",
+                    "recordable": false
+                }
+            ]
+        },
+        "viewport": {
+            "description": "Camera navigation and view-state toggles in the 3D viewport. Not persisted to the project file.",
+            "operations": [
+                {
+                    "id": "viewport.orbit",
+                    "description": "Orbit the camera around the focus point.",
+                    "recordable": false
+                },
+                {
+                    "id": "viewport.turntable",
+                    "description": "Turntable-rotate the camera around the world up axis.",
+                    "recordable": false
+                },
+                {
+                    "id": "viewport.pan",
+                    "description": "Pan the camera laterally.",
+                    "recordable": false
+                },
+                {
+                    "id": "viewport.zoom",
+                    "description": "Dolly the camera toward / away from the focus point.",
+                    "recordable": false
+                },
+                {
+                    "id": "viewport.reset",
+                    "description": "Reset the camera to the default position from preferences.",
+                    "recordable": false
+                }
+            ]
+        },
+        "project": {
+            "description": "Project file lifecycle and history navigation. Not themselves recorded; they manage the recorded list.",
+            "operations": [
+                {
+                    "id": "project.new",
+                    "description": "Create a new empty project.",
+                    "recordable": false
+                },
+                {
+                    "id": "project.open",
+                    "description": "Open a .blunder project file.",
+                    "recordable": false
+                },
+                {
+                    "id": "project.save",
+                    "description": "Save the current project to its existing path.",
+                    "recordable": false
+                },
+                {
+                    "id": "project.save_as",
+                    "description": "Save the current project to a chosen path.",
+                    "recordable": false
+                },
+                {
+                    "id": "project.undo",
+                    "description": "Move the project history head back by one operation and replay.",
+                    "recordable": false
+                },
+                {
+                    "id": "project.redo",
+                    "description": "Move the project history head forward by one operation (if a redo tail exists) and replay.",
+                    "recordable": false
+                }
+            ]
+        },
+        "mesh": {
+            "description": "Recordable mesh operations. Persisted in the project file's `operations` list and replayed deterministically.",
+            "operations": [
+                {
+                    "id": "mesh.load",
+                    "description": "Load mesh data from a file path. Path is stored relative to the project file when possible.",
+                    "recordable": true,
+                    "params": {
+                        "path": "string"
+                    }
+                },
+                {
+                    "id": "mesh.primitive",
+                    "description": "Create a primitive shape and set it as the current mesh.",
+                    "recordable": true,
+                    "params": {
+                        "shape": "string (cube | plane | sphere | cylinder | cone | torus)",
+                        "args": "object (shape-specific kwargs)"
+                    }
+                },
+                {
+                    "id": "mesh.translate",
+                    "description": "Translate the current mesh in object space.",
+                    "recordable": true,
+                    "params": {
+                        "dx": "number",
+                        "dy": "number",
+                        "dz": "number"
+                    }
+                },
+                {
+                    "id": "mesh.scale",
+                    "description": "Scale the current mesh per axis.",
+                    "recordable": true,
+                    "params": {
+                        "sx": "number",
+                        "sy": "number",
+                        "sz": "number"
+                    }
+                },
+                {
+                    "id": "mesh.rotate",
+                    "description": "Rotate the current mesh by an angle around an axis.",
+                    "recordable": true,
+                    "params": {
+                        "axis": "[number, number, number]",
+                        "angle_deg": "number"
+                    }
+                }
+            ]
+        },
+        "parametric": {
+            "description": "Parametric scripting panel. The Run action triggers parametric.script as a recorded op; the run command itself is not recorded.",
+            "operations": [
+                {
+                    "id": "parametric.run",
+                    "description": "Execute the parametric panel buffer. Appends (or replaces) a parametric.script op in the project history.",
+                    "recordable": false
+                },
+                {
+                    "id": "parametric.script",
+                    "description": "Recorded execution of a Python script against the parametric runtime API.",
+                    "recordable": true,
+                    "params": {
+                        "source": "string"
+                    }
+                }
+            ]
+        }
+    }
+}
