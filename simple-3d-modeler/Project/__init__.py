@@ -1,0 +1,19 @@
+"""Project package — operation history model for ``.blunder`` files.
+
+See ``.llm/project_file.md`` for the design and
+``assets/config/operations.json`` for the catalog of recordable ops.
+"""
+
+from Project.operations import ApplyContext, Operation, all_types, lookup, register
+from Project.project import Project
+from Project.state import SceneState
+
+__all__ = [
+    "ApplyContext",
+    "Operation",
+    "Project",
+    "SceneState",
+    "all_types",
+    "lookup",
+    "register",
+]
