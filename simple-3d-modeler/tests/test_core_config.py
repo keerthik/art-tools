@@ -43,5 +43,19 @@ def test_input_manager_loads_expected_commands():
     assert "viewport.reset" in commands
 
 
+def test_input_manager_loads_project_commands():
+    im = InputManager()
+    commands = im.all_commands()
+    for expected in (
+        "project.new",
+        "project.open",
+        "project.save",
+        "project.save_as",
+        "project.undo",
+        "project.redo",
+    ):
+        assert expected in commands
+
+
 def test_key_names_json_present():
     assert (CONFIG_DIR / "key_names.json").exists()

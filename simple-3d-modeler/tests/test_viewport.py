@@ -127,6 +127,35 @@ class TestViewport:
         with pytest.raises(ValueError, match="No format support"):
             vp.load_mesh("model.xyz")
 
+    def test_set_state_updates_mesh_data(self, qapp):
+        from Project.state import SceneState
+        verts = np.zeros((3, 3), dtype=np.float32)
+        normals = np.zeros((3, 3), dtype=np.float32)
+        normals[:, 2] = 1.0
+        faces = np.array([[0, 1, 2]], dtype=np.int32)
+        state = SceneState(mesh=MeshData(vertices=verts, normals=normals, faces=faces))
+
+        vp = Viewport()
+        vp.set_state(state)
+        assert vp._mesh_data is state.mesh
+
+    def test_set_state_clears_mesh_when_empty(self, qapp):
+        from Project.state import SceneState
+        vp = Viewport()
+        vp.load_mesh(str(FIXTURES / "triangle.fbx"))
+        assert vp._mesh_data is not None
+        vp.set_state(SceneState.empty())
+        assert vp._mesh_data is None
+
+    def test_set_state_reset_camera_flag(self, qapp):
+        from Project.state import SceneState
+        vp = Viewport()
+        default_dist = vp.camera.distance
+        vp.camera.zoom(100)
+        assert vp.camera.distance != default_dist
+        vp.set_state(SceneState.empty(), reset_camera=True)
+        assert vp.camera.distance == default_dist
+
 
 class TestCameraTurntable:
     def test_turntable_preserves_pitch(self):

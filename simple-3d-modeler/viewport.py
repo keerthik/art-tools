@@ -28,6 +28,7 @@ from FileInterfaces.base import FileFormatSupport, MeshData
 from Core.input_manager import InputManager, ParsedBinding
 from Core.preferences import PreferenceManager
 from Panels.panel_base import BlunderMixin
+from Project.state import SceneState
 from workspace import Workspace
 
 
@@ -245,6 +246,13 @@ class Viewport(BlunderMixin, QOpenGLWidget):
     def reset_camera(self):
         """Reset the camera to the default orientation and position."""
         self.camera = self._make_camera()
+        self.update()
+
+    def set_state(self, state: SceneState, reset_camera: bool = False) -> None:
+        """Render *state*. Project replay calls this after every mutation."""
+        self._mesh_data = state.mesh
+        if reset_camera:
+            self.camera = self._make_camera()
         self.update()
 
     # --- Mesh loading ---

@@ -5,14 +5,19 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QIcon
-from PySide6.QtWidgets import QApplication, QMainWindow
+from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
 
 from Core.input_manager import InputManager
 from Core.preferences import PreferenceManager
+from FileInterfaces import get_supported_extensions
 from Panels.console_panel import Console
 from Panels.dock_system import DockManager, make_placeholder
+from Project import Project
+from Project.operations.mesh_ops import MeshLoadOp
 from viewport import Viewport
 from workspace import Workspace
+
+PROJECT_FILTER = f"Blunder Project (*{Project.FILE_EXTENSION})"
 
 ICON_PATH = Path(__file__).parent / "assets" / "icon.svg"
 APP_ID = "blunder.simple-3d-modeler"
@@ -44,6 +49,7 @@ class MainWindow(QMainWindow):
         self.workspace = Workspace()
         self.input_manager = InputManager()
         self.prefs = PreferenceManager()
+        self.project = Project()
 
         # Central 3D viewport
         self.viewport = Viewport(
@@ -53,20 +59,48 @@ class MainWindow(QMainWindow):
         )
         self.setCentralWidget(self.viewport)
 
+        # Build mesh-import file filter from supported extensions
+        exts = " ".join(f"*.{e}" for e in get_supported_extensions())
+        self._mesh_filter = f"3D Models ({exts});;All Files (*)"
+
         # Register keyboard commands
-        self.input_manager.register("file.open", self.viewport.open_file_dialog)
+        self.input_manager.register("file.open", self.import_mesh)
         self.input_manager.register("file.quit", self.close)
         self.input_manager.register("viewport.reset", self.viewport.reset_camera)
+        self.input_manager.register("project.new", self.new_project)
+        self.input_manager.register("project.open", self.open_project)
+        self.input_manager.register("project.save", self.save_project)
+        self.input_manager.register("project.save_as", self.save_project_as)
+        self.input_manager.register("project.undo", self.undo)
+        self.input_manager.register("project.redo", self.redo)
 
         # File menu
         file_menu = self.menuBar().addMenu("File")
 
-        open_action = QAction("Open Model...", self)
-        open_keys = self.input_manager.bindings_for_command("file.open")
-        if open_keys:
-            open_action.setShortcut(open_keys[0])
-        open_action.triggered.connect(self.viewport.open_file_dialog)
-        file_menu.addAction(open_action)
+        new_proj_action = self._menu_action("New Project", "project.new", self.new_project)
+        file_menu.addAction(new_proj_action)
+
+        open_proj_action = self._menu_action("Open Project...", "project.open", self.open_project)
+        file_menu.addAction(open_proj_action)
+
+        save_proj_action = self._menu_action("Save Project", "project.save", self.save_project)
+        file_menu.addAction(save_proj_action)
+
+        save_as_action = self._menu_action("Save Project As...", "project.save_as", self.save_project_as)
+        file_menu.addAction(save_as_action)
+
+        file_menu.addSeparator()
+
+        import_action = self._menu_action("Import Mesh...", "file.open", self.import_mesh)
+        file_menu.addAction(import_action)
+
+        file_menu.addSeparator()
+
+        undo_action = self._menu_action("Undo", "project.undo", self.undo)
+        file_menu.addAction(undo_action)
+
+        redo_action = self._menu_action("Redo", "project.redo", self.redo)
+        file_menu.addAction(redo_action)
 
         file_menu.addSeparator()
 
@@ -84,11 +118,7 @@ class MainWindow(QMainWindow):
 
         file_menu.addSeparator()
 
-        quit_action = QAction("Quit", self)
-        quit_keys = self.input_manager.bindings_for_command("file.quit")
-        if quit_keys:
-            quit_action.setShortcut(quit_keys[0])
-        quit_action.triggered.connect(self.close)
+        quit_action = self._menu_action("Quit", "file.quit", self.close)
         file_menu.addAction(quit_action)
 
         # Dock manager
@@ -138,15 +168,132 @@ class MainWindow(QMainWindow):
         self._lit_action.toggled.connect(self._on_lit_toggled)
         view_menu.addAction(self._lit_action)
 
-        # Restore workspace (layout + last file + view flags)
+        # Restore workspace (layout + last project + view flags)
         self.workspace.restore_layout(self)
         self._lit_action.setChecked(self.workspace.lit)
+        self._restore_last_project_or_file()
+        self._refresh_title()
+
+    # --- Menu helper ---
+
+    def _menu_action(self, label: str, command: str, handler) -> QAction:
+        action = QAction(label, self)
+        keys = self.input_manager.bindings_for_command(command)
+        if keys:
+            action.setShortcut(keys[0])
+        action.triggered.connect(handler)
+        return action
+
+    # --- Project commands ---
+
+    def import_mesh(self):
+        start_dir = self.workspace.last_folder or ""
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Import Mesh", start_dir, self._mesh_filter
+        )
+        if not path:
+            return
+        try:
+            self.project.append(MeshLoadOp(path=path))
+        except Exception as e:
+            print(f"Mesh import failed: {e}", file=sys.stderr)
+            return
+        self.workspace.last_file = path
+        self.workspace.last_folder = str(Path(path).parent)
+        self.workspace.save()
+        self.viewport.set_state(self.project.state, reset_camera=True)
+        self._refresh_title()
+
+    def new_project(self):
+        self.project = Project()
+        self.viewport.set_state(self.project.state, reset_camera=True)
+        self._refresh_title()
+
+    def open_project(self):
+        last = self.workspace.last_project
+        start_dir = str(Path(last).parent) if last else (self.workspace.last_folder or "")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Open Project", start_dir, PROJECT_FILTER
+        )
+        if not path:
+            return
+        try:
+            self.project = Project.load(path)
+        except Exception as e:
+            print(f"Failed to open project: {e}", file=sys.stderr)
+            return
+        self.workspace.last_project = path
+        self.workspace.save()
+        self.viewport.set_state(self.project.state, reset_camera=True)
+        self._refresh_title()
+
+    def save_project(self):
+        if self.project.path is None:
+            self.save_project_as()
+            return
+        try:
+            self.project.save()
+        except Exception as e:
+            print(f"Failed to save project: {e}", file=sys.stderr)
+            return
+        self.workspace.last_project = str(self.project.path)
+        self.workspace.save()
+        self._refresh_title()
+
+    def save_project_as(self):
+        start_dir = (
+            str(self.project.path.parent) if self.project.path
+            else (self.workspace.last_folder or "")
+        )
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save Project As", start_dir, PROJECT_FILTER
+        )
+        if not path:
+            return
+        if not path.endswith(Project.FILE_EXTENSION):
+            path += Project.FILE_EXTENSION
+        try:
+            self.project.save(path)
+        except Exception as e:
+            print(f"Failed to save project: {e}", file=sys.stderr)
+            return
+        self.workspace.last_project = path
+        self.workspace.save()
+        self._refresh_title()
+
+    def undo(self):
+        if self.project.undo():
+            self.viewport.set_state(self.project.state)
+            self._refresh_title()
+
+    def redo(self):
+        if self.project.redo():
+            self.viewport.set_state(self.project.state)
+            self._refresh_title()
+
+    # --- Internal helpers ---
+
+    def _restore_last_project_or_file(self):
+        last_proj = self.workspace.last_project
+        if last_proj:
+            try:
+                self.project = Project.load(last_proj)
+                self.viewport.set_state(self.project.state, reset_camera=True)
+                return
+            except Exception as e:
+                print(f"Failed to restore last project: {e}", file=sys.stderr)
         last_file = self.workspace.last_file
         if last_file:
             try:
-                self.viewport.load_mesh(last_file)
+                self.project.append(MeshLoadOp(path=last_file))
+                self.viewport.set_state(self.project.state, reset_camera=True)
             except Exception:
                 pass
+
+    def _refresh_title(self):
+        name = self.project.path.name if self.project.path else "Untitled"
+        dirty = "*" if self.project.is_dirty else ""
+        self.setWindowTitle(f"Simple 3D Modeler — {name}{dirty}")
 
     def _on_axis_colors_toggled(self, checked: bool):
         self.viewport.axis_colors = checked

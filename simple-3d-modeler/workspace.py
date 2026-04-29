@@ -100,6 +100,20 @@ class Workspace:
     def last_file(self, filepath: str | None):
         self._data["last_file"] = self._to_posix(filepath)
 
+    # --- Last opened project ---
+
+    @property
+    def last_project(self) -> str | None:
+        stored = self._data.get("last_project")
+        native = self._to_native(stored)
+        if native and Path(native).exists():
+            return native
+        return None
+
+    @last_project.setter
+    def last_project(self, filepath: str | None):
+        self._data["last_project"] = self._to_posix(filepath)
+
     # --- Last browsed folder ---
 
     @property

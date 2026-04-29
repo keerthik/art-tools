@@ -30,5 +30,29 @@
     {
         "key": "r",
         "command": "viewport.reset"
+    },
+    {
+        "key": "ctrl+n",
+        "command": "project.new"
+    },
+    {
+        "key": "ctrl+shift+o",
+        "command": "project.open"
+    },
+    {
+        "key": "ctrl+s",
+        "command": "project.save"
+    },
+    {
+        "key": "ctrl+shift+s",
+        "command": "project.save_as"
+    },
+    {
+        "key": "ctrl+z",
+        "command": "project.undo"
+    },
+    {
+        "key": "ctrl+shift+z",
+        "command": "project.redo"
     }
 ]
