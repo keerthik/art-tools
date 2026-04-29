@@ -61,17 +61,17 @@ Encoding: UTF-8 JSON, indented for diff-friendliness.
     "operations": [
         {
             "id":     "op_0001",
-            "type":   "load_mesh",
+            "type":   "mesh.load",
             "params": { "path": "assets/cube.fbx" }
         },
         {
             "id":     "op_0002",
-            "type":   "translate",
+            "type":   "mesh.translate",
             "params": { "dx": 1.0, "dy": 0.0, "dz": 0.5 }
         },
         {
             "id":     "op_0003",
-            "type":   "script",
+            "type":   "parametric.script",
             "params": {
                 "source": "scene.set(Mesh.sphere(radius=2.0))"
             }
@@ -94,8 +94,10 @@ Field semantics:
 - `id` — stable identifier per op, useful when a UI references an op
   (e.g., the history panel highlighting one). Generated as `op_NNNN` with
   a monotonic counter; not reused after delete.
-- `type` — registered operation type name (string). Looked up in the
-  operation registry to find the apply / serialize logic.
+- `type` — registered operation type name (string). Uses the same dotted
+  ids cataloged in `assets/config/operations.json` (e.g. `mesh.load`,
+  `mesh.translate`, `parametric.script`). Looked up in the operation
+  registry to find the apply / serialize logic.
 - `params` — JSON-serializable parameter dict. Schema is per-op-type and
   validated by the registered op class.
 
@@ -133,19 +135,23 @@ new state; the project does not mutate in place.
 
 ### Initial registered operations (M1)
 
-| `type`        | params                                                      |
-| ------------- | ----------------------------------------------------------- |
-| `load_mesh`   | `{ path: str }` — load FBX/blend via `FileInterfaces`.      |
-| `primitive`   | `{ shape: "cube"\|"sphere"\|..., args: {...} }`             |
-| `translate`   | `{ dx: float, dy: float, dz: float }`                       |
-| `scale`       | `{ sx: float, sy: float, sz: float }`                       |
-| `rotate`      | `{ axis: [x,y,z], angle_deg: float }`                       |
-| `script`      | `{ source: str }` — runs through `ParametricRuntime`.       |
+| `type`              | params                                                      |
+| ------------------- | ----------------------------------------------------------- |
+| `mesh.load`         | `{ path: str }` — load FBX/blend via `FileInterfaces`.      |
+| `mesh.primitive`    | `{ shape: "cube"\|"sphere"\|..., args: {...} }` (M2)        |
+| `mesh.translate`    | `{ dx: float, dy: float, dz: float }`                       |
+| `mesh.scale`        | `{ sx: float, sy: float, sz: float }`                       |
+| `mesh.rotate`       | `{ axis: [x,y,z], angle_deg: float }`                       |
+| `parametric.script` | `{ source: str }` — runs through `ParametricRuntime` (M2).  |
 
-The `script` op is the bridge to the parametric panel: a Run in that panel
-appends one `script` op carrying the buffer's text. Editing the script and
-re-running replaces the current op (or appends a new one — see "Open
-questions").
+Type strings match the operation ids in `assets/config/operations.json`.
+Adding a new op type requires updating both the registry and the catalog
+(see `.llm/agents.md`).
+
+The `parametric.script` op is the bridge to the parametric panel: a Run
+in that panel appends one `parametric.script` op carrying the buffer's
+text. Editing the script and re-running replaces the current op (or
+appends a new one — see "Open questions").
 
 ## Replay model
 
@@ -276,7 +282,7 @@ Qt:
 - `tests/test_project_serialization.py` — round-trip a project through
   JSON; assert byte-stable output for a fixed input.
 - `tests/test_project_replay.py` — given a sequence of ops, replay
-  produces the expected `SceneState`. Cover load_mesh + transforms.
+  produces the expected `SceneState`. Cover mesh.load + transforms.
 - `tests/test_project_undo_redo.py` — append, undo, redo, append (truncates
   redo tail). Verify `head` and resulting state at each step.
 - `tests/test_project_edit_op.py` — edit params on a past op, verify
@@ -285,7 +291,7 @@ Qt:
   halts; `head` clamps; error is logged.
 - `tests/test_project_schema_version.py` — load v1 file; reject unknown
   future versions with a clear error.
-- `tests/test_project_relative_paths.py` — `load_mesh` op with a relative
+- `tests/test_project_relative_paths.py` — `mesh.load` op with a relative
   asset path resolves against the project file's directory; absolute path
   works too.
 
@@ -293,7 +299,7 @@ Qt:
 
 ### M1 — Project file foundation
 1. `Project` package + `Operation` ABC + registry.
-2. Ops: `load_mesh`, `translate`, `scale`, `rotate`.
+2. Ops: `mesh.load`, `mesh.translate`, `mesh.scale`, `mesh.rotate`.
 3. JSON load/save with `version: 1`.
 4. `head` cursor + undo/redo + linear truncation on append-after-undo.
 5. `SceneState` + `Viewport.set_state` integration.
@@ -302,10 +308,11 @@ Qt:
 8. Tests above (excluding history panel UI).
 
 ### M2 — Parametric integration
-1. `script` op type + parametric panel Run wires to `project.append`.
-2. `primitive` op type for direct primitive creation outside scripts.
-3. Edit-op API used by the (still-headless) project to change a script
-   op's source and replay.
+1. `parametric.script` op type + parametric panel Run wires to
+   `project.append`.
+2. `mesh.primitive` op type for direct primitive creation outside scripts.
+3. Edit-op API used by the (still-headless) project to change a
+   `parametric.script` op's source and replay.
 
 ### M3 — History panel & polish
 1. New dock panel: scrollable list of ops with head indicator.
