@@ -8,14 +8,25 @@ Two top-level groups:
 - **Scripts** — Python scripts registered via ``Project.add_script``,
   shown as ``name — path``.
 
-Read-only in v1. Future: open file in editor, mark missing files.
+Each group also carries a ``[new file]`` / ``[new script]`` row at the
+top. Clicking one opens a file picker; the chosen file is symlinked
+into the project directory. ``[new script]`` additionally registers
+the symlinked script with the project (using the file stem as name).
 """
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont
-from PySide6.QtWidgets import QTreeWidget, QTreeWidgetItem, QVBoxLayout
+from PySide6.QtWidgets import (
+    QFileDialog,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+)
 
 from Panels.panel_base import BlunderWidget
 from Project import Project
@@ -27,6 +38,16 @@ class Explorer(BlunderWidget):
     COLOR_HEADER = QColor(180, 180, 220)
     COLOR_ITEM = QColor(220, 220, 220)
     COLOR_EMPTY = QColor(140, 140, 140)
+    COLOR_NEW = QColor(140, 140, 140)
+    COLOR_NEW_HIGHLIGHT = QColor(255, 255, 255)
+
+    NEW_FILE_TEXT = "[new file]"
+    NEW_SCRIPT_TEXT = "[new script]"
+
+    _ROLE_KIND = Qt.ItemDataRole.UserRole
+    _KIND_NEW_FILE = "new_file"
+    _KIND_NEW_SCRIPT = "new_script"
+    _NEW_KINDS = (_KIND_NEW_FILE, _KIND_NEW_SCRIPT)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -41,6 +62,8 @@ class Explorer(BlunderWidget):
             "border: none; }"
         )
         self._tree.setRootIsDecorated(True)
+        self._tree.itemClicked.connect(self._on_item_clicked)
+        self._tree.itemSelectionChanged.connect(self._update_new_item_colors)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -55,7 +78,7 @@ class Explorer(BlunderWidget):
     def refresh(self) -> None:
         self._refresh()
 
-    # --- Internal ---
+    # --- Internal: build ---
 
     def _refresh(self) -> None:
         self._tree.clear()
@@ -67,6 +90,9 @@ class Explorer(BlunderWidget):
         files_node = QTreeWidgetItem(["Files"])
         files_node.setForeground(0, self.COLOR_HEADER)
         files_node.setFlags(Qt.ItemFlag.ItemIsEnabled)
+        files_node.addChild(
+            self._make_new_item(self.NEW_FILE_TEXT, self._KIND_NEW_FILE)
+        )
         if files:
             for path in files:
                 child = QTreeWidgetItem([path])
@@ -81,6 +107,9 @@ class Explorer(BlunderWidget):
         scripts_node = QTreeWidgetItem(["Scripts"])
         scripts_node.setForeground(0, self.COLOR_HEADER)
         scripts_node.setFlags(Qt.ItemFlag.ItemIsEnabled)
+        scripts_node.addChild(
+            self._make_new_item(self.NEW_SCRIPT_TEXT, self._KIND_NEW_SCRIPT)
+        )
         if scripts:
             for s in scripts:
                 child = QTreeWidgetItem([f"{s.name} — {s.path}"])
@@ -96,3 +125,103 @@ class Explorer(BlunderWidget):
         self._tree.addTopLevelItem(scripts_node)
         files_node.setExpanded(True)
         scripts_node.setExpanded(True)
+
+    def _make_new_item(self, text: str, kind: str) -> QTreeWidgetItem:
+        item = QTreeWidgetItem([text])
+        item.setForeground(0, self.COLOR_NEW)
+        item.setData(0, self._ROLE_KIND, kind)
+        return item
+
+    # --- Internal: highlight ---
+
+    def _update_new_item_colors(self) -> None:
+        for top_idx in range(self._tree.topLevelItemCount()):
+            top = self._tree.topLevelItem(top_idx)
+            for child_idx in range(top.childCount()):
+                child = top.child(child_idx)
+                if child.data(0, self._ROLE_KIND) not in self._NEW_KINDS:
+                    continue
+                color = (
+                    self.COLOR_NEW_HIGHLIGHT
+                    if child.isSelected()
+                    else self.COLOR_NEW
+                )
+                child.setForeground(0, color)
+
+    # --- Internal: actions ---
+
+    def _on_item_clicked(self, item: QTreeWidgetItem, column: int) -> None:
+        kind = item.data(0, self._ROLE_KIND)
+        if kind == self._KIND_NEW_FILE:
+            self._add_new_file()
+        elif kind == self._KIND_NEW_SCRIPT:
+            self._add_new_script()
+
+    def _add_new_file(self) -> None:
+        source = self._prompt_file("Add file to project", "All Files (*)")
+        if not source:
+            return
+        self._link_into_project_dir(Path(source))
+        self._refresh()
+
+    def _add_new_script(self) -> None:
+        source = self._prompt_file(
+            "Add script to project", "Python (*.py);;All Files (*)"
+        )
+        if not source:
+            return
+        proj = self._project
+        if proj is None:
+            return
+        link = self._link_into_project_dir(Path(source))
+        if link is None:
+            self._refresh()
+            return
+        name = link.stem
+        if proj.has_script(name):
+            print(
+                f"Script name already registered: {name!r}",
+                file=sys.stderr,
+            )
+            self._refresh()
+            return
+        try:
+            # Pass the symlink's basename so the stored path stays
+            # relative to the project dir and doesn't get resolved to
+            # the symlink's real target by ``_normalize_script_path``.
+            proj.add_script(name, link.name)
+        except ValueError as e:
+            print(f"Failed to register script: {e}", file=sys.stderr)
+        self._refresh()
+
+    def _prompt_file(self, title: str, name_filter: str) -> str:
+        path, _ = QFileDialog.getOpenFileName(self, title, "", name_filter)
+        return path
+
+    def _link_into_project_dir(self, source: Path) -> Path | None:
+        proj = self._project
+        if proj is None or proj.path is None:
+            print(
+                "Cannot link file: project has no path on disk yet. "
+                "Save the project first.",
+                file=sys.stderr,
+            )
+            return None
+        project_dir = proj.path.parent
+        target = project_dir / source.name
+        resolved_source = source.resolve()
+        if target.is_symlink() and target.resolve() == resolved_source:
+            return target
+        if target.exists() or target.is_symlink():
+            print(
+                f"Cannot link {source.name!r}: a file with that name "
+                f"already exists in the project directory",
+                file=sys.stderr,
+            )
+            return None
+        try:
+            target.symlink_to(resolved_source)
+        except OSError as e:
+            print(f"Failed to create symlink: {e}", file=sys.stderr)
+            return None
+        return target

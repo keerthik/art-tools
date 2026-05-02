@@ -29,16 +29,16 @@ def test_empty_state_with_no_project(qapp):
     nodes = _top_nodes(e)
     assert "Files" in nodes
     assert "Scripts" in nodes
-    assert _node_children_text(nodes["Files"]) == ["(none)"]
-    assert _node_children_text(nodes["Scripts"]) == ["(none)"]
+    assert _node_children_text(nodes["Files"]) == ["[new file]", "(none)"]
+    assert _node_children_text(nodes["Scripts"]) == ["[new script]", "(none)"]
 
 
 def test_empty_state_with_empty_project(qapp):
     e = Explorer()
     e.set_project(Project())
     nodes = _top_nodes(e)
-    assert _node_children_text(nodes["Files"]) == ["(none)"]
-    assert _node_children_text(nodes["Scripts"]) == ["(none)"]
+    assert _node_children_text(nodes["Files"]) == ["[new file]", "(none)"]
+    assert _node_children_text(nodes["Scripts"]) == ["[new script]", "(none)"]
 
 
 def test_lists_mesh_load_paths(qapp):
@@ -48,7 +48,10 @@ def test_lists_mesh_load_paths(qapp):
     e = Explorer()
     e.set_project(proj)
     nodes = _top_nodes(e)
-    assert _node_children_text(nodes["Files"]) == [str(FIXTURES / "triangle.fbx")]
+    assert _node_children_text(nodes["Files"]) == [
+        "[new file]",
+        str(FIXTURES / "triangle.fbx"),
+    ]
 
 
 def test_lists_scripts(qapp):
@@ -60,6 +63,7 @@ def test_lists_scripts(qapp):
     e.set_project(proj)
     nodes = _top_nodes(e)
     assert _node_children_text(nodes["Scripts"]) == [
+        "[new script]",
         "geom_lib — scripts/geom_lib.py",
         "fasteners — scripts/fasteners.py",
     ]
@@ -75,7 +79,7 @@ def test_dedupes_repeated_paths(qapp):
     e = Explorer()
     e.set_project(proj)
     nodes = _top_nodes(e)
-    assert _node_children_text(nodes["Files"]) == [path]
+    assert _node_children_text(nodes["Files"]) == ["[new file]", path]
 
 
 def test_files_only_shows_files_not_scripts(qapp):
@@ -87,8 +91,11 @@ def test_files_only_shows_files_not_scripts(qapp):
     e = Explorer()
     e.set_project(proj)
     nodes = _top_nodes(e)
-    assert _node_children_text(nodes["Files"]) == [path]
-    assert _node_children_text(nodes["Scripts"]) == ["geom — geom.py"]
+    assert _node_children_text(nodes["Files"]) == ["[new file]", path]
+    assert _node_children_text(nodes["Scripts"]) == [
+        "[new script]",
+        "geom — geom.py",
+    ]
 
 
 def test_set_project_to_none_resets(qapp):
@@ -99,9 +106,177 @@ def test_set_project_to_none_resets(qapp):
     e = Explorer()
     e.set_project(proj)
     nodes = _top_nodes(e)
-    assert _node_children_text(nodes["Files"]) == [path]
+    assert _node_children_text(nodes["Files"]) == ["[new file]", path]
 
     e.set_project(None)
     nodes = _top_nodes(e)
-    assert _node_children_text(nodes["Files"]) == ["(none)"]
-    assert _node_children_text(nodes["Scripts"]) == ["(none)"]
+    assert _node_children_text(nodes["Files"]) == ["[new file]", "(none)"]
+    assert _node_children_text(nodes["Scripts"]) == ["[new script]", "(none)"]
+
+
+# --- New rows: appearance + click behavior ---
+
+def _new_file_item(e: Explorer):
+    return _top_nodes(e)["Files"].child(0)
+
+
+def _new_script_item(e: Explorer):
+    return _top_nodes(e)["Scripts"].child(0)
+
+
+def test_new_rows_are_dim_grey_by_default(qapp):
+    e = Explorer()
+    e.set_project(Project())
+    assert _new_file_item(e).foreground(0).color() == Explorer.COLOR_NEW
+    assert _new_script_item(e).foreground(0).color() == Explorer.COLOR_NEW
+
+
+def test_new_rows_turn_white_when_selected(qapp):
+    e = Explorer()
+    e.set_project(Project())
+
+    new_file = _new_file_item(e)
+    new_file.setSelected(True)
+    e._update_new_item_colors()
+    assert new_file.foreground(0).color() == Explorer.COLOR_NEW_HIGHLIGHT
+
+    new_file.setSelected(False)
+    e._update_new_item_colors()
+    assert new_file.foreground(0).color() == Explorer.COLOR_NEW
+
+
+def test_clicking_new_file_creates_symlink_in_project_dir(
+    qapp, tmp_path, monkeypatch
+):
+    project_path = tmp_path / "proj.blunder"
+    proj = Project(path=project_path)
+    proj.save()
+
+    source_dir = tmp_path / "external"
+    source_dir.mkdir()
+    source = source_dir / "asset.fbx"
+    source.write_bytes(b"placeholder")
+
+    e = Explorer()
+    e.set_project(proj)
+    monkeypatch.setattr(e, "_prompt_file", lambda *a, **k: str(source))
+
+    e._on_item_clicked(_new_file_item(e), 0)
+
+    link = tmp_path / "asset.fbx"
+    assert link.is_symlink()
+    assert link.resolve() == source.resolve()
+
+
+def test_clicking_new_script_creates_symlink_and_registers(
+    qapp, tmp_path, monkeypatch
+):
+    project_path = tmp_path / "proj.blunder"
+    proj = Project(path=project_path)
+    proj.save()
+
+    source_dir = tmp_path / "external"
+    source_dir.mkdir()
+    source = source_dir / "geom_lib.py"
+    source.write_text("# script")
+
+    e = Explorer()
+    e.set_project(proj)
+    monkeypatch.setattr(e, "_prompt_file", lambda *a, **k: str(source))
+
+    e._on_item_clicked(_new_script_item(e), 0)
+
+    link = tmp_path / "geom_lib.py"
+    assert link.is_symlink()
+    assert link.resolve() == source.resolve()
+    assert proj.has_script("geom_lib")
+    # Stored relative to project dir
+    assert proj.scripts[0].path == "geom_lib.py"
+
+    nodes = _top_nodes(e)
+    assert _node_children_text(nodes["Scripts"]) == [
+        "[new script]",
+        "geom_lib — geom_lib.py",
+    ]
+
+
+def test_cancelling_dialog_is_a_noop(qapp, tmp_path, monkeypatch):
+    project_path = tmp_path / "proj.blunder"
+    proj = Project(path=project_path)
+    proj.save()
+
+    e = Explorer()
+    e.set_project(proj)
+    monkeypatch.setattr(e, "_prompt_file", lambda *a, **k: "")
+
+    e._on_item_clicked(_new_file_item(e), 0)
+    e._on_item_clicked(_new_script_item(e), 0)
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["proj.blunder"]
+    assert proj.scripts == ()
+
+
+def test_no_symlink_when_project_has_no_path(
+    qapp, tmp_path, monkeypatch, capsys
+):
+    proj = Project()  # no path on disk
+    source = tmp_path / "asset.fbx"
+    source.write_bytes(b"x")
+
+    e = Explorer()
+    e.set_project(proj)
+    monkeypatch.setattr(e, "_prompt_file", lambda *a, **k: str(source))
+
+    e._on_item_clicked(_new_file_item(e), 0)
+    # No crash; no file linked anywhere we can check, but tmp_path
+    # should still only contain the original source.
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["asset.fbx"]
+
+
+def test_existing_target_with_same_link_is_reused(
+    qapp, tmp_path, monkeypatch
+):
+    project_path = tmp_path / "proj.blunder"
+    proj = Project(path=project_path)
+    proj.save()
+
+    source_dir = tmp_path / "external"
+    source_dir.mkdir()
+    source = source_dir / "asset.fbx"
+    source.write_bytes(b"x")
+
+    e = Explorer()
+    e.set_project(proj)
+    monkeypatch.setattr(e, "_prompt_file", lambda *a, **k: str(source))
+
+    e._on_item_clicked(_new_file_item(e), 0)
+    e._on_item_clicked(_new_file_item(e), 0)  # second time should be no-op
+
+    link = tmp_path / "asset.fbx"
+    assert link.is_symlink()
+
+
+def test_existing_target_with_different_target_is_refused(
+    qapp, tmp_path, monkeypatch, capsys
+):
+    project_path = tmp_path / "proj.blunder"
+    proj = Project(path=project_path)
+    proj.save()
+
+    # Pre-existing regular file with the same name as the source
+    (tmp_path / "asset.fbx").write_bytes(b"existing")
+
+    other = tmp_path / "external" / "asset.fbx"
+    other.parent.mkdir()
+    other.write_bytes(b"other")
+
+    e = Explorer()
+    e.set_project(proj)
+    monkeypatch.setattr(e, "_prompt_file", lambda *a, **k: str(other))
+
+    e._on_item_clicked(_new_file_item(e), 0)
+
+    # The pre-existing file should be untouched (not a symlink, original bytes)
+    target = tmp_path / "asset.fbx"
+    assert not target.is_symlink()
+    assert target.read_bytes() == b"existing"

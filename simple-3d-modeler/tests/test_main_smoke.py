@@ -85,8 +85,11 @@ def test_explorer_reflects_project_through_window(qapp, isolated_workspace):
         scripts_node = tree.topLevelItem(1)
         assert files_node.text(0) == "Files"
         assert scripts_node.text(0) == "Scripts"
-        assert files_node.child(0).text(0) == path
-        assert scripts_node.child(0).text(0) == "geom_lib — scripts/geom_lib.py"
+        # Each group has a "[new ...]" affordance row at the top.
+        assert files_node.child(0).text(0) == "[new file]"
+        assert files_node.child(1).text(0) == path
+        assert scripts_node.child(0).text(0) == "[new script]"
+        assert scripts_node.child(1).text(0) == "geom_lib — scripts/geom_lib.py"
     finally:
         win.console.restore_streams()
         win.close()
