@@ -6,7 +6,7 @@ A lightweight Python GUI tool for simple 3D modeling, aimed at game development 
 
 - 3D viewport with orbit/pan/zoom mouse controls
 - FBX (binary) and Blender `.blend` file loading with unlit/lit mesh display
-- Project files (`.blunder`) — operation history with undo/redo and editable past ops; replay regenerates the scene
+- Project files (`.blunder`) — operation history with undo/redo and editable past ops; replay regenerates the scene. May reference Python scripts holding parametric definitions (consumed by upcoming parametric panel).
 - Dockable panel system (viewport, outliner, properties, tools, console)
 - Console panel with colored Python traceback output and captured stdout/stderr
 - Pluggable file format system — add new formats by dropping a module into `FileInterfaces/`
