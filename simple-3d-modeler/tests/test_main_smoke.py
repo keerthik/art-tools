@@ -68,6 +68,28 @@ def test_undo_redo_round_trip_through_window(qapp, isolated_workspace):
         win.close()
 
 
+def test_outliner_reflects_project_through_window(qapp, isolated_workspace):
+    win = MainWindow()
+    try:
+        # Empty project -> placeholder row
+        assert win.outliner._list.count() == 1
+        assert win.outliner._list.item(0).text() == "(no operations)"
+
+        # Append via project + sync; outliner shows the op
+        win.project.append(MeshLoadOp(path=str(FIXTURES / "triangle.fbx")))
+        win._sync_project_views(reset_camera=True)
+        assert win.outliner._list.count() == 1
+        assert "Load mesh" in win.outliner._list.item(0).text()
+
+        # Undo via the menu handler dims the redo-tail row
+        win.undo()
+        assert win.outliner._list.count() == 1
+        assert win.outliner._list.item(0).foreground().color().name() == "#787878"
+    finally:
+        win.console.restore_streams()
+        win.close()
+
+
 def test_save_and_reopen_through_window(qapp, isolated_workspace, tmp_path):
     win = MainWindow()
     try:

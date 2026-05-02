@@ -12,6 +12,7 @@ from Core.preferences import PreferenceManager
 from FileInterfaces import get_supported_extensions
 from Panels.console_panel import Console
 from Panels.dock_system import DockManager, make_placeholder
+from Panels.outliner_panel import Outliner
 from Project import Project
 from Project.operations.mesh_ops import MeshLoadOp
 from viewport import Viewport
@@ -125,9 +126,11 @@ class MainWindow(QMainWindow):
         self.docks = DockManager(self)
 
         # Default panels
+        self.outliner = Outliner()
+        self.outliner.set_project(self.project)
         self.docks.add_panel(
             "Outliner",
-            make_placeholder("Scene Hierarchy"),
+            self.outliner,
             Qt.DockWidgetArea.LeftDockWidgetArea,
         )
         self.docks.add_panel(
@@ -201,13 +204,11 @@ class MainWindow(QMainWindow):
         self.workspace.last_file = path
         self.workspace.last_folder = str(Path(path).parent)
         self.workspace.save()
-        self.viewport.set_state(self.project.state, reset_camera=True)
-        self._refresh_title()
+        self._sync_project_views(reset_camera=True)
 
     def new_project(self):
         self.project = Project()
-        self.viewport.set_state(self.project.state, reset_camera=True)
-        self._refresh_title()
+        self._sync_project_views(reset_camera=True)
 
     def open_project(self):
         last = self.workspace.last_project
@@ -224,8 +225,7 @@ class MainWindow(QMainWindow):
             return
         self.workspace.last_project = path
         self.workspace.save()
-        self.viewport.set_state(self.project.state, reset_camera=True)
-        self._refresh_title()
+        self._sync_project_views(reset_camera=True)
 
     def save_project(self):
         if self.project.path is None:
@@ -263,13 +263,11 @@ class MainWindow(QMainWindow):
 
     def undo(self):
         if self.project.undo():
-            self.viewport.set_state(self.project.state)
-            self._refresh_title()
+            self._sync_project_views()
 
     def redo(self):
         if self.project.redo():
-            self.viewport.set_state(self.project.state)
-            self._refresh_title()
+            self._sync_project_views()
 
     # --- Internal helpers ---
 
@@ -278,7 +276,7 @@ class MainWindow(QMainWindow):
         if last_proj:
             try:
                 self.project = Project.load(last_proj)
-                self.viewport.set_state(self.project.state, reset_camera=True)
+                self._sync_project_views(reset_camera=True)
                 return
             except Exception as e:
                 print(f"Failed to restore last project: {e}", file=sys.stderr)
@@ -286,9 +284,15 @@ class MainWindow(QMainWindow):
         if last_file:
             try:
                 self.project.append(MeshLoadOp(path=last_file))
-                self.viewport.set_state(self.project.state, reset_camera=True)
+                self._sync_project_views(reset_camera=True)
             except Exception:
                 pass
+
+    def _sync_project_views(self, reset_camera: bool = False):
+        """Push current project state into every panel that mirrors it."""
+        self.viewport.set_state(self.project.state, reset_camera=reset_camera)
+        self.outliner.set_project(self.project)
+        self._refresh_title()
 
     def _refresh_title(self):
         name = self.project.path.name if self.project.path else "Untitled"
