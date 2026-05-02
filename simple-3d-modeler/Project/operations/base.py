@@ -23,7 +23,7 @@ class Operation(ABC):
     """Base class for any operation persisted in the project's history.
 
     Subclasses must declare a unique ``type_name`` matching an entry in
-    ``assets/config/operations.json``, register via the ``@register``
+    ``assets/defaults/operations.json``, register via the ``@register``
     decorator, and implement ``from_params`` / ``to_params`` / ``apply``.
     """
 

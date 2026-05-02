@@ -12,7 +12,7 @@ A lightweight Python GUI tool for simple 3D modeling, aimed at game development 
 - Pluggable file format system — add new formats by dropping a module into `FileInterfaces/`
 - Supported formats shown in viewport when no file is loaded
 - VS Code-style keybindings via `assets/config/keybindings.json` with per-axis scale factors
-- Operation catalog (`assets/config/operations.json`) groups all tool operations by category and flags which ones are recorded in the project file
+- Operation catalog (`assets/defaults/operations.json`) groups all tool operations by category and flags which ones are recorded in the project file
 - User preferences (`assets/config/preferences.json`) for zoom/pan/rotate speed and default camera
 - **View > Lit** toggle for soft lighting (high ambient, no specular)
 - **R** key resets viewport to configurable default camera
@@ -74,7 +74,7 @@ Edit `assets/config/keybindings.json` (or via **File > Keybindings**). Bindings 
 { "key": "mouse.left", "command": "viewport.orbit", "scale": ["mouse.x", "mouse.y"] }
 ```
 
-See `assets/config/key_names.json` for all valid key/axis names.
+See `assets/defaults/key_names.json` for all valid key/axis names.
 
 ### Preferences
 
@@ -145,10 +145,13 @@ simple-3d-modeler/
 │   └── explorer_panel.py      # Explorer panel (referenced files + registered scripts)
 ├── assets/
 │   ├── icon.svg               # App icon (taskbar/dock, set at startup)
-│   └── config/
-│       ├── keybindings.json   # User-editable keybindings with scale axes
+│   ├── config/
+│   │   ├── keybindings.json   # User-editable keybindings with scale axes
+│   │   └── preferences.json   # Navigation speed and user preferences
+│   └── defaults/              # Canonical defaults shipped with the tool
+│       ├── keybindings.json   # Default keybindings (mirrors config/)
+│       ├── preferences.json   # Default preferences (mirrors config/)
 │       ├── key_names.json     # Reference of valid key/axis names
-│       ├── preferences.json   # Navigation speed and user preferences
 │       └── operations.json    # Catalog of all tool operations (grouped)
 ├── FileInterfaces/
 │   ├── __init__.py            # Auto-discovery and extension registry

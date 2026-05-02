@@ -1,7 +1,7 @@
 """Recordable mesh operations.
 
 Each class here corresponds to an entry under the ``mesh`` group in
-``assets/config/operations.json`` and registers itself with the operation
+``assets/defaults/operations.json`` and registers itself with the operation
 registry on import.
 """
 

@@ -8,6 +8,7 @@ from Core.preferences import PreferenceManager
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_DIR = PROJECT_ROOT / "assets" / "config"
+DEFAULTS_DIR = PROJECT_ROOT / "assets" / "defaults"
 
 
 def test_preferences_default_path_resolves_to_assets_config():
@@ -58,4 +59,8 @@ def test_input_manager_loads_project_commands():
 
 
 def test_key_names_json_present():
-    assert (CONFIG_DIR / "key_names.json").exists()
+    assert (DEFAULTS_DIR / "key_names.json").exists()
+
+
+def test_operations_json_present():
+    assert (DEFAULTS_DIR / "operations.json").exists()
