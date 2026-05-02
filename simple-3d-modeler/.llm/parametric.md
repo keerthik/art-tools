@@ -261,3 +261,167 @@ API rather than the Qt panel:
 - Auto-import policy: do we want `from math import *` in the script
   namespace, or keep it explicit? **Default assumption:** explicit; only
   `np`, `Mesh`, `scene` are pre-bound.
+
+## Prior art
+
+This space is well-trodden. The design below has been informed by these
+tools and standards, prioritized by overlap with the project's stated focus:
+hard-surface modeling and game/animation pipelines.
+
+### Code-based hard-surface / CAD
+
+- **OpenSCAD** (`.scad`) — declarative CSG, the canonical "code-as-model"
+  tool. Custom DSL. Strength: simplicity, ubiquity in maker / 3D-printing.
+  Weakness: no first-class data, awkward scoping, slow legacy boolean engine.
+- **CadQuery** (Python) — fluent, immutable API on top of OpenCascade
+  (B-rep). `Workplane().box(1,1,1).edges("|Z").fillet(0.1)`. Strong in
+  mechanical CAD. Closest match to the chaining style we're heading toward
+  in `sample_parametric_script.md`.
+- **build123d** (Python) — modern CadQuery-adjacent rewrite, more pythonic
+  context-manager flow (`with BuildPart(): Box(1,1,1)`). Same OCCT backend.
+- **JSCAD / OpenJSCAD** (JS) — CSG library + browser editor. Functional
+  primitives + transforms, mesh-based (not B-rep). Closer in spirit to
+  what we'll initially ship since we are mesh-only.
+- **Replicad** (TS) — OCCT compiled to WASM with a CadQuery-style API in
+  the browser. Proves B-rep CAD can ship inside a small editor.
+- **SolidPython / SolidPython2** — Python that emits OpenSCAD source.
+  Useful reference for "Python as the surface language" decisions.
+- **FreeCAD** — full Python-scriptable CAD with a parametric feature tree
+  and constraint sketcher. Heavier than what we want, but its sketcher is
+  the reference for parametric-with-constraints.
+- **ImplicitCAD** (Haskell) — implicit/SDF-based CSG. Reference for "what
+  does a script-only modeler look like when geometry is a function?"
+
+### Implicit / SDF / functional
+
+- **libfive** + **Curv** — Curv is a small functional language
+  (`union(box(1) sphere(0.5))`) compiled to a libfive SDF and meshed.
+  Strongest case for SDF as the underlying representation; produces
+  organic and hard-surface forms uniformly.
+- **Manifold** — modern, Apache-2.0, robust mesh boolean engine (used by
+  JSCAD, OpenSCAD 2.0, Onshape). The default recommendation when CSG lands.
+- **Inigo Quilez SDF primitives** — de-facto reference for SDF math
+  (rounded boxes, smooth-min unions, etc.); widely copied into other tools.
+
+### Game / animation pipelines (procedural scripting)
+
+- **Blender `bpy`** — full Python API over Blender's scene/mesh/modifier
+  graph. Imperative, side-effect heavy. The most widely used "DCC +
+  scripting" combo in indie game dev.
+- **Blender Geometry Nodes** — node-based procedural geometry, Python-
+  bindable. Modular by design (node groups = reusable components). The
+  best reference for "parametric component" semantics.
+- **Houdini (VEX / Python / HDK)** — node graph + per-node code; HDAs
+  (Houdini Digital Assets) are the gold standard for shippable parametric
+  components. Houdini Engine embeds HDAs into Unreal / Unity at runtime.
+- **Maya (Python / MEL)** — scriptable DCC, rigging/animation focused.
+- **3ds Max (MAXScript / Python)** — long history of procedural-building
+  scripts (city generators, Greeble, etc.) for hard-surface game art.
+- **Unreal Engine** — Blueprints (visual) + C++ + editor-only Python +
+  **Verse** (new declarative language for UEFN). PCG (Procedural Content
+  Generation) framework is the in-engine analogue of Geometry Nodes.
+- **Unity** — C#, ProBuilder (in-editor hard-surface), Houdini Engine for
+  parametric content.
+- **Roblox Luau** — Lua dialect for in-engine geometry/behavior scripting.
+
+### Scene-description / interchange standards
+
+- **OpenUSD (`.usda` / `.usdc` / `.usdz`)** — Pixar's open scene-description
+  standard; the de-facto interchange format for film + game pipelines
+  (NVIDIA Omniverse, Apple RealityKit, Unreal, Unity). Hierarchical,
+  composable (layers, references, variants). USDA is human-readable text.
+- **glTF 2.0 (`.gltf` / `.glb`)** — Khronos runtime delivery format; the
+  "JPEG of 3D". Y-up, meters, PBR materials, skinned animation. First-class
+  for web and game-engine import.
+- **FBX** — Autodesk's interchange format (already supported via ufbx).
+  Animation/skinning workhorse despite being closed.
+- **Alembic (`.abc`)** — open animation-cache format; baked geometry over
+  time.
+- **MaterialX** — open standard for material/shader graph interchange,
+  adopted by USD, Maya, Houdini, Unreal.
+- **OpenVDB** — volumetric data standard (smoke / fluid caches).
+- **STEP / IGES** — precision CAD interchange (B-rep). Out of scope for a
+  mesh-based tool but worth knowing if we ever add OCCT.
+
+### Honourable mention
+
+- **POV-Ray SDL** — text scene description (1990s); the original
+  "scene as code".
+- **RenderMan RIB** — scene description for film rendering; superseded
+  in many pipelines by USD.
+- **Collada (`.dae`)** — XML interchange; largely supplanted by glTF.
+
+## Recommendations: what to support for modular scripting
+
+Pulling from the above, the recommendations the design should converge on:
+
+### API style — borrow from CadQuery / build123d
+
+- **Fluent, immutable transforms** (`Mesh.cube().translate(...).rotate(...)`).
+  Already the direction in `sample_parametric_script.md`. Matches CadQuery /
+  build123d / JSCAD; reads well, no ambient state.
+- **No global "current object"** (avoid OpenSCAD's modifier-stack pitfall).
+  `scene.set(...)` is the only place implicit state exists.
+- **Python-syntax compatible** while we use `exec`. Defer a custom parser /
+  Curv-style DSL to a later milestone — the cost/benefit isn't there yet.
+
+### Geometry backend — adopt Manifold for CSG
+
+- When boolean ops land (Sample 5 in the language doc), **use Manifold**
+  (`pip install manifold3d`). Modern consensus engine: Apache-2.0, robust,
+  fast, used by JSCAD / OpenSCAD 2.0 / Onshape. Avoids the fragility of
+  older CSG libraries.
+- Stay mesh-based for now. Adopting OCCT (B-rep) is a major commitment and
+  duplicates what CadQuery/build123d already do well — pick that fight only
+  if precision CAD becomes an explicit goal.
+
+### Coordinate / unit conventions — match glTF
+
+- **Y-up, right-handed, meters** — already the viewport convention, and
+  matches glTF / Three.js / Unity. Best fit for the stated game-dev focus.
+  (Blender / Houdini are Z-up; we trade interop with them for interop with
+  runtime engines.)
+- Bare numbers = meters; offer `mm()` / `cm()` / `inch()` helpers as in
+  CadQuery for scripts that prefer mechanical units.
+
+### Modularity — borrow from Geometry Nodes / HDAs
+
+The most important question for "modular scripting" is: how does one
+`.blx` file consume another? Recommendation:
+
+- **`.blx` files are importable as components.** A script that ends with
+  `scene.set(...)` runs as a top-level scene; a script that defines a
+  callable (e.g. `def build(**params): ...` or a `@component` decorator)
+  can be imported by another `.blx` and called with parameters.
+- **Top-level constants are the public parameters** (already noted in
+  Sample 3 of the language doc). When a `.blx` is imported, its constants
+  become the keyword arguments of `build()`. This is the Geometry-Nodes /
+  HDA pattern in Python clothing.
+- Defer cross-script imports to **M3+**. M1/M2 ship single-file scripts.
+
+### Standards to interop with
+
+In priority order for a game-dev-focused mesh modeler:
+
+1. **glTF 2.0 export (and import)** — highest ROI. Drop a mesh straight
+   into Three.js / Unity / Unreal / Godot. Use `pygltflib` (or write the
+   binary path directly — it is a small spec). PBR materials when materials
+   land.
+2. **USD export** — pipeline-grade interop for users in larger teams /
+   Omniverse / Apple workflows. Use the official `usd-core` Python wheel.
+   Even USDA-only export covers most needs.
+3. **STL / OBJ export** — trivial to add, useful for 3D printing and as
+   the lowest-common-denominator. STL ASCII can be one screen of code.
+4. **FBX import already exists** (via ufbx); FBX export has no good open
+   writer — punt unless a user explicitly asks.
+
+### Where this lands in the milestones
+
+- **M2** — adopt Manifold for booleans; add `mm/cm/inch` unit helpers; ship
+  a `gltf_export(mesh, path)` API (one-mesh case is trivial).
+- **M3** — `.blx`-as-component import (Geometry Nodes / HDA-style); USD
+  export; MaterialX-aware material objects when materials are introduced.
+- **Future** — a node-graph view over a `.blx` (the Houdini / Geometry
+  Nodes equivalent: same data, two views), and/or a Curv-style implicit
+  layer for organic forms. Both are large efforts; revisit only if user
+  scripts start hitting walls of mesh-based CSG.
