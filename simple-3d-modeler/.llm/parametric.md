@@ -5,6 +5,12 @@ editor where the user defines meshes and performs scene operations in code.
 The panel turns the modeler into a parametric / scripted environment: edits
 to the script re-evaluate and update the viewport.
 
+> **Language design lives in [`sample_parametric_script.md`](sample_parametric_script.md).**
+> That file is the working document for the surface syntax/semantics of `.blx`
+> scripts (the file format consumed by this panel). Iterate on syntax,
+> conventions, and primitive naming there first; promote stable decisions
+> into this roadmap and into the runtime/api implementation.
+
 ## Goal
 
 A `Parametric` panel (a `BlunderWidget`) sitting alongside `Console`,
@@ -85,6 +91,11 @@ These go into `Core/preferences.py`'s `DEFAULTS` dict and
 `assets/config/preferences.json` + `assets/defaults/preferences.json`.
 
 ## User-facing API (initial)
+
+> The shape of this API — naming, transform style, scene model — is being
+> iterated in [`sample_parametric_script.md`](sample_parametric_script.md).
+> The snippet below is the M1 baseline; treat the sample-script doc as the
+> source of truth for in-flight language decisions.
 
 The runtime executes the buffer with a namespace seeded from `api.py`:
 
