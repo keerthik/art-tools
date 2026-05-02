@@ -1,12 +1,20 @@
 """VS Code-style keybinding system.
 
-Keybindings are stored in a JSON file as an array of binding objects:
+Keybindings are stored in JSON files as an array of binding objects:
 
     [
         { "key": "ctrl+o",       "command": "file.open" },
         { "key": "mouse.left",   "command": "viewport.orbit" },
         { "key": "shift+mouse.left", "command": "viewport.pan" }
     ]
+
+Two files are loaded:
+
+- ``assets/defaults/keybindings.json`` ships with the build and is the
+  canonical source of truth.
+- ``assets/config/keybindings.json`` is the user override file. Each
+  entry whose ``key`` matches a default replaces that default; entries
+  whose ``key`` is unknown are added on top.
 
 Multiple bindings may map to the same command (alternative combos).
 A "when" field is reserved for future context-based conditions.
@@ -25,17 +33,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence
 
 
-# --- Default keybindings ---
+_ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 
-DEFAULT_KEYBINDINGS = [
-    {"key": "ctrl+o", "command": "file.open"},
-    {"key": "ctrl+q", "command": "file.quit"},
-    {"key": "mouse.left", "command": "viewport.orbit", "scale": ["mouse.x", "mouse.y"]},
-    {"key": "shift+mouse.left", "command": "viewport.turntable", "scale": ["mouse.x"]},
-    {"key": "mouse.right", "command": "viewport.pan", "scale": ["mouse.x"]},
-    {"key": "mouse.scroll", "command": "viewport.zoom", "scale": ["mouse.scroll_y"]},
-    {"key": "r", "command": "viewport.reset"},
-]
 
 # --- Key / modifier parsing ---
 
@@ -133,10 +132,17 @@ def parse_key_string(key_str: str) -> tuple[Qt.KeyboardModifier, Qt.Key | None, 
 class InputManager:
     """Manages keybindings loaded from a JSON config file."""
 
-    def __init__(self, config_path: str | Path | None = None):
+    def __init__(
+        self,
+        config_path: str | Path | None = None,
+        defaults_path: str | Path | None = None,
+    ):
         if config_path is None:
-            config_path = Path(__file__).resolve().parent.parent / "assets" / "config" / "keybindings.json"
+            config_path = _ASSETS_DIR / "config" / "keybindings.json"
+        if defaults_path is None:
+            defaults_path = _ASSETS_DIR / "defaults" / "keybindings.json"
         self._config_path = Path(config_path)
+        self._defaults_path = Path(defaults_path)
         self._bindings: list[ParsedBinding] = []
         self._raw: list[dict] = []
         self._callbacks: dict[str, list[callable]] = {}
@@ -146,15 +152,16 @@ class InputManager:
     def config_path(self) -> Path:
         return self._config_path
 
+    @property
+    def defaults_path(self) -> Path:
+        return self._defaults_path
+
     # --- Loading ---
 
     def _load(self):
-        if self._config_path.exists():
-            with open(self._config_path, "r") as f:
-                self._raw = json.load(f)
-        else:
-            self._raw = list(DEFAULT_KEYBINDINGS)
-            self._save()
+        defaults = self._read_json_list(self._defaults_path)
+        overrides = self._read_json_list(self._config_path)
+        self._raw = self._merge_bindings(defaults, overrides)
 
         self._bindings.clear()
         for entry in self._raw:
@@ -175,10 +182,25 @@ class InputManager:
                 scale=scale,
             ))
 
-    def _save(self):
-        self._config_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self._config_path, "w") as f:
-            json.dump(self._raw, f, indent=4)
+    @staticmethod
+    def _read_json_list(path: Path) -> list[dict]:
+        if not path.exists():
+            return []
+        try:
+            with open(path, "r") as f:
+                value = json.load(f)
+            return value if isinstance(value, list) else []
+        except (json.JSONDecodeError, OSError):
+            return []
+
+    @staticmethod
+    def _merge_bindings(defaults: list[dict], overrides: list[dict]) -> list[dict]:
+        """Per-key merge: a user-config entry whose ``key`` matches a default
+        replaces that default; entries with new keys are appended."""
+        override_keys = {o.get("key") for o in overrides if o.get("key")}
+        merged = [d for d in defaults if d.get("key") not in override_keys]
+        merged.extend(overrides)
+        return merged
 
     def reload(self):
         """Reload bindings from disk."""
@@ -243,7 +265,17 @@ class InputManager:
     # --- Config editing ---
 
     def open_config_in_editor(self):
-        """Open the keybindings JSON file in the system default editor."""
+        """Open the user keybindings JSON file in the system default editor.
+
+        Always targets ``assets/config/keybindings.json`` (the user
+        override file), never the defaults file. Creates an empty
+        ``[]`` file first if missing so the editor has something to
+        open.
+        """
+        if not self._config_path.exists():
+            self._config_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(self._config_path, "w") as f:
+                json.dump([], f, indent=4)
         path = str(self._config_path)
         if sys.platform == "win32":
             os.startfile(path)
