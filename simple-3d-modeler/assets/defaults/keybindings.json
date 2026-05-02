@@ -1,0 +1,58 @@
+[
+    {
+        "key": "ctrl+o",
+        "command": "file.open"
+    },
+    {
+        "key": "ctrl+q",
+        "command": "file.quit"
+    },
+    {
+        "key": "mouse.right",
+        "command": "viewport.orbit",
+        "scale": ["mouse.x", "mouse.y"]
+    },
+    {
+        "key": "shift+mouse.right",
+        "command": "viewport.turntable",
+        "scale": ["mouse.x"]
+    },
+    {
+        "key": "mouse.middle",
+        "command": "viewport.pan",
+        "scale": ["mouse.x"]
+    },
+    {
+        "key": "mouse.scroll",
+        "command": "viewport.zoom",
+        "scale": ["mouse.scroll_y"]
+    },
+    {
+        "key": "r",
+        "command": "viewport.reset"
+    },
+    {
+        "key": "ctrl+n",
+        "command": "project.new"
+    },
+    {
+        "key": "ctrl+shift+o",
+        "command": "project.open"
+    },
+    {
+        "key": "ctrl+s",
+        "command": "project.save"
+    },
+    {
+        "key": "ctrl+shift+s",
+        "command": "project.save_as"
+    },
+    {
+        "key": "ctrl+z",
+        "command": "project.undo"
+    },
+    {
+        "key": "ctrl+shift+z",
+        "command": "project.redo"
+    }
+]
