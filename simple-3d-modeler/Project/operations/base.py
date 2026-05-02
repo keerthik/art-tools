@@ -48,3 +48,12 @@ class Operation(ABC):
 
     def describe(self) -> str:
         return self.type_name
+
+    def referenced_paths(self) -> list[str]:
+        """File paths this operation references on disk.
+
+        Subclasses with file-path params (e.g. ``mesh.load``) override this
+        so the project can enumerate every external file it depends on
+        (used by the Explorer panel). Default: no references.
+        """
+        return []

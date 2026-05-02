@@ -45,6 +45,16 @@ class TestRegistry:
             assert lookup(op_cls.type_name) is op_cls
 
 
+class TestReferencedPaths:
+    def test_default_no_references(self):
+        op = MeshTranslateOp(dx=1.0, dy=2.0, dz=3.0)
+        assert op.referenced_paths() == []
+
+    def test_mesh_load_returns_path(self):
+        op = MeshLoadOp(path="assets/cube.fbx")
+        assert op.referenced_paths() == ["assets/cube.fbx"]
+
+
 class TestMeshLoadOp:
     def test_round_trip_params(self):
         op = MeshLoadOp(path="cube.fbx")

@@ -82,6 +82,33 @@ class TestUndoRedo:
         assert proj.operations[1].type_name == "mesh.scale"
 
 
+class TestReferencedFiles:
+    def test_empty_when_no_ops(self):
+        proj = Project()
+        assert proj.referenced_files() == []
+
+    def test_collects_mesh_load_paths(self):
+        proj = _new_project_with_triangle()
+        proj.append(MeshTranslateOp(dx=1.0, dy=0.0, dz=0.0))
+        files = proj.referenced_files()
+        assert files == [str(FIXTURES / "triangle.fbx")]
+
+    def test_dedupes_duplicate_paths(self):
+        proj = Project()
+        path = str(FIXTURES / "triangle.fbx")
+        proj.append(MeshLoadOp(path=path))
+        proj.append(MeshTranslateOp(dx=1.0, dy=0.0, dz=0.0))
+        proj.append(MeshLoadOp(path=path))
+        assert proj.referenced_files() == [path]
+
+    def test_includes_redo_tail(self):
+        proj = Project()
+        proj.append(MeshLoadOp(path=str(FIXTURES / "triangle.fbx")))
+        proj.undo()
+        # path is in redo tail, but still part of the project
+        assert proj.referenced_files() == [str(FIXTURES / "triangle.fbx")]
+
+
 class TestEdit:
     def test_edit_changes_op_and_replays(self):
         proj = _new_project_with_triangle()

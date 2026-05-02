@@ -68,6 +68,30 @@ def test_undo_redo_round_trip_through_window(qapp, isolated_workspace):
         win.close()
 
 
+def test_explorer_reflects_project_through_window(qapp, isolated_workspace):
+    win = MainWindow()
+    try:
+        # Empty project -> "(none)" placeholders under both Files and Scripts
+        tree = win.explorer._tree
+        assert tree.topLevelItemCount() == 2
+
+        # Append a mesh.load + add a script, sync, expect entries to appear
+        path = str(FIXTURES / "triangle.fbx")
+        win.project.append(MeshLoadOp(path=path))
+        win.project.add_script("geom_lib", "scripts/geom_lib.py")
+        win._sync_project_views(reset_camera=True)
+
+        files_node = tree.topLevelItem(0)
+        scripts_node = tree.topLevelItem(1)
+        assert files_node.text(0) == "Files"
+        assert scripts_node.text(0) == "Scripts"
+        assert files_node.child(0).text(0) == path
+        assert scripts_node.child(0).text(0) == "geom_lib — scripts/geom_lib.py"
+    finally:
+        win.console.restore_streams()
+        win.close()
+
+
 def test_outliner_reflects_project_through_window(qapp, isolated_workspace):
     win = MainWindow()
     try:

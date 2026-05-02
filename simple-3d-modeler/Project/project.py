@@ -64,6 +64,22 @@ class Project:
     def scripts(self) -> tuple[ScriptRef, ...]:
         return tuple(self._scripts)
 
+    def referenced_files(self) -> list[str]:
+        """Unique file paths referenced by any operation in the project,
+        in order of first appearance. Spans the full op list (active +
+        redo tail) so the Explorer reflects everything stored in the
+        ``.blunder`` file.
+        """
+        seen: set[str] = set()
+        out: list[str] = []
+        for op in self._operations:
+            for p in op.referenced_paths():
+                if p in seen:
+                    continue
+                seen.add(p)
+                out.append(p)
+        return out
+
     # --- Script references ---
 
     def add_script(self, name: str, path: Path | str) -> ScriptRef:

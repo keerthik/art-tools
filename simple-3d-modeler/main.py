@@ -12,6 +12,7 @@ from Core.preferences import PreferenceManager
 from FileInterfaces import get_supported_extensions
 from Panels.console_panel import Console
 from Panels.dock_system import DockManager, make_placeholder
+from Panels.explorer_panel import Explorer
 from Panels.outliner_panel import Outliner
 from Project import Project
 from Project.operations.mesh_ops import MeshLoadOp
@@ -138,9 +139,11 @@ class MainWindow(QMainWindow):
             make_placeholder("Properties"),
             Qt.DockWidgetArea.RightDockWidgetArea,
         )
+        self.explorer = Explorer()
+        self.explorer.set_project(self.project)
         self.docks.add_panel(
-            "Tools",
-            make_placeholder("Tool Options"),
+            "Explorer",
+            self.explorer,
             Qt.DockWidgetArea.LeftDockWidgetArea,
         )
         self.console = Console()
@@ -151,7 +154,7 @@ class MainWindow(QMainWindow):
         )
 
         # Tab the left panels together
-        self.docks.tab_panels("Outliner", "Tools")
+        self.docks.tab_panels("Outliner", "Explorer")
 
         # View menu to toggle panels
         view_menu = self.menuBar().addMenu("View")
@@ -292,6 +295,7 @@ class MainWindow(QMainWindow):
         """Push current project state into every panel that mirrors it."""
         self.viewport.set_state(self.project.state, reset_camera=reset_camera)
         self.outliner.set_project(self.project)
+        self.explorer.set_project(self.project)
         self._refresh_title()
 
     def _refresh_title(self):

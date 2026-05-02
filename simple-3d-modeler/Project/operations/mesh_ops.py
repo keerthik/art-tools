@@ -66,6 +66,9 @@ class MeshLoadOp(Operation):
     def describe(self) -> str:
         return f"Load mesh: {self.path}"
 
+    def referenced_paths(self) -> list[str]:
+        return [self.path]
+
 
 @register
 class MeshTranslateOp(Operation):
