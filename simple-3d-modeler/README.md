@@ -7,7 +7,7 @@ A lightweight Python GUI tool for simple 3D modeling, aimed at game development 
 - 3D viewport with orbit/pan/zoom mouse controls
 - FBX (binary) and Blender `.blend` file loading with unlit/lit mesh display
 - Project files (`.blunder`) — operation history with undo/redo and editable past ops; replay regenerates the scene. May reference Python scripts holding parametric definitions (consumed by upcoming parametric panel).
-- Dockable panel system (viewport, outliner, explorer, properties, console). The Outliner panel lists the current project's operation stack with the redo tail dimmed; the Explorer panel lists every external file (referenced by `mesh.load` ops) and registered script in the project. Each Explorer group has a dim `[new file]` / `[new script]` row at the top: clicking it opens a file picker and symlinks the chosen file into the project directory (and registers it as a script for `[new script]`).
+- Dockable panel system (viewport, outliner, explorer, properties, console). The Outliner panel lists the current project's operation stack with the redo tail dimmed; the Explorer panel lists every external file (referenced by `mesh.load` ops) and registered script in the project. Each Explorer group has a dim `[new file]` / `[new script]` row at the top: `[new file]` opens a file picker and symlinks the chosen file into the project directory; `[new script]` creates an empty `.blx` file (`script.blx`, `script_1.blx`, ...) next to the project file and registers it as a script.
 - Console panel with colored Python traceback output and captured stdout/stderr
 - Pluggable file format system — add new formats by dropping a module into `FileInterfaces/`
 - Supported formats shown in viewport when no file is loaded
