@@ -7,7 +7,7 @@ A lightweight Python GUI tool for simple 3D modeling, aimed at game development 
 - 3D viewport with orbit/pan/zoom mouse controls
 - FBX (binary) and Blender `.blend` file loading with unlit/lit mesh display
 - Project files (`.blunder`) — operation history with undo/redo and editable past ops; replay regenerates the scene. May reference Python scripts holding parametric definitions (consumed by upcoming parametric panel).
-- Dockable panel system (viewport, outliner, properties, tools, console)
+- Dockable panel system (viewport, outliner, properties, tools, console). The Outliner panel lists the current project's operation stack; the redo tail is dimmed and italicized.
 - Console panel with colored Python traceback output and captured stdout/stderr
 - Pluggable file format system — add new formats by dropping a module into `FileInterfaces/`
 - Supported formats shown in viewport when no file is loaded
@@ -140,7 +140,8 @@ simple-3d-modeler/
 ├── Panels/
 │   ├── panel_base.py          # BlunderWidget base class and BlunderMixin
 │   ├── dock_system.py         # Dockable panel system (DockPanel, DockManager)
-│   └── console_panel.py       # Console panel (colored tracebacks, stdout capture)
+│   ├── console_panel.py       # Console panel (colored tracebacks, stdout capture)
+│   └── outliner_panel.py      # Outliner panel (project op stack with redo dimming)
 ├── assets/
 │   ├── icon.svg               # App icon (taskbar/dock, set at startup)
 │   └── config/
