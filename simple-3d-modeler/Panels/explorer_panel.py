@@ -8,10 +8,17 @@ Two top-level groups:
 - **Scripts** — Python scripts registered via ``Project.add_script``,
   shown as ``name — path``.
 
-Each group also carries a ``[new file]`` / ``[new script]`` row at the
-top. Clicking one opens a file picker; the chosen file is symlinked
-into the project directory. ``[new script]`` additionally registers
-the symlinked script with the project (using the file stem as name).
+Each group also carries a ``[new file]`` / ``[new script]`` row at
+the top.
+
+- ``[new file]`` opens a file picker; the chosen file is symlinked
+  into the project directory.
+- ``[new script]`` creates an empty ``.blx`` file (``script.blx``,
+  ``script_1.blx``, ...) next to the project file and registers it
+  as a script.
+
+Both require the project to have been saved at least once so a
+project directory exists on disk.
 """
 
 from __future__ import annotations
@@ -165,34 +172,39 @@ class Explorer(BlunderWidget):
         self._refresh()
 
     def _add_new_script(self) -> None:
-        source = self._prompt_file(
-            "Add script to project", "Python (*.py);;All Files (*)"
-        )
-        if not source:
-            return
         proj = self._project
-        if proj is None:
-            return
-        link = self._link_into_project_dir(Path(source))
-        if link is None:
-            self._refresh()
-            return
-        name = link.stem
-        if proj.has_script(name):
+        if proj is None or proj.path is None:
             print(
-                f"Script name already registered: {name!r}",
+                "Cannot create script: project has no path on disk yet. "
+                "Save the project first.",
                 file=sys.stderr,
             )
-            self._refresh()
+            return
+        target = self._next_script_path(proj.path.parent, proj)
+        try:
+            target.touch(exist_ok=False)
+        except OSError as e:
+            print(f"Failed to create script: {e}", file=sys.stderr)
             return
         try:
-            # Pass the symlink's basename so the stored path stays
-            # relative to the project dir and doesn't get resolved to
-            # the symlink's real target by ``_normalize_script_path``.
-            proj.add_script(name, link.name)
+            proj.add_script(target.stem, target.name)
         except ValueError as e:
             print(f"Failed to register script: {e}", file=sys.stderr)
         self._refresh()
+
+    @staticmethod
+    def _next_script_path(project_dir: Path, proj: Project) -> Path:
+        base_name = "script"
+        candidate = project_dir / f"{base_name}.blx"
+        if not candidate.exists() and not proj.has_script(base_name):
+            return candidate
+        i = 1
+        while True:
+            name = f"{base_name}_{i}"
+            candidate = project_dir / f"{name}.blx"
+            if not candidate.exists() and not proj.has_script(name):
+                return candidate
+            i += 1
 
     def _prompt_file(self, title: str, name_filter: str) -> str:
         path, _ = QFileDialog.getOpenFileName(self, title, "", name_filter)

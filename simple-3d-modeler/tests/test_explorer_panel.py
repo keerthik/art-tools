@@ -168,39 +168,59 @@ def test_clicking_new_file_creates_symlink_in_project_dir(
     assert link.resolve() == source.resolve()
 
 
-def test_clicking_new_script_creates_symlink_and_registers(
-    qapp, tmp_path, monkeypatch
-):
+def test_clicking_new_script_creates_blx_file_and_registers(qapp, tmp_path):
     project_path = tmp_path / "proj.blunder"
     proj = Project(path=project_path)
     proj.save()
 
-    source_dir = tmp_path / "external"
-    source_dir.mkdir()
-    source = source_dir / "geom_lib.py"
-    source.write_text("# script")
-
     e = Explorer()
     e.set_project(proj)
-    monkeypatch.setattr(e, "_prompt_file", lambda *a, **k: str(source))
 
     e._on_item_clicked(_new_script_item(e), 0)
 
-    link = tmp_path / "geom_lib.py"
-    assert link.is_symlink()
-    assert link.resolve() == source.resolve()
-    assert proj.has_script("geom_lib")
-    # Stored relative to project dir
-    assert proj.scripts[0].path == "geom_lib.py"
+    script_path = tmp_path / "script.blx"
+    assert script_path.exists()
+    assert not script_path.is_symlink()
+    assert proj.has_script("script")
+    assert proj.scripts[0].path == "script.blx"
 
     nodes = _top_nodes(e)
     assert _node_children_text(nodes["Scripts"]) == [
         "[new script]",
-        "geom_lib — geom_lib.py",
+        "script — script.blx",
     ]
 
 
-def test_cancelling_dialog_is_a_noop(qapp, tmp_path, monkeypatch):
+def test_clicking_new_script_increments_when_taken(qapp, tmp_path):
+    project_path = tmp_path / "proj.blunder"
+    proj = Project(path=project_path)
+    proj.save()
+
+    e = Explorer()
+    e.set_project(proj)
+
+    e._on_item_clicked(_new_script_item(e), 0)
+    e._on_item_clicked(_new_script_item(e), 0)
+    e._on_item_clicked(_new_script_item(e), 0)
+
+    assert (tmp_path / "script.blx").exists()
+    assert (tmp_path / "script_1.blx").exists()
+    assert (tmp_path / "script_2.blx").exists()
+    assert [s.name for s in proj.scripts] == ["script", "script_1", "script_2"]
+
+
+def test_clicking_new_script_skipped_when_no_project_path(qapp, tmp_path):
+    proj = Project()  # no path on disk
+
+    e = Explorer()
+    e.set_project(proj)
+    e._on_item_clicked(_new_script_item(e), 0)
+
+    assert proj.scripts == ()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_cancelling_new_file_dialog_is_a_noop(qapp, tmp_path, monkeypatch):
     project_path = tmp_path / "proj.blunder"
     proj = Project(path=project_path)
     proj.save()
@@ -210,10 +230,8 @@ def test_cancelling_dialog_is_a_noop(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(e, "_prompt_file", lambda *a, **k: "")
 
     e._on_item_clicked(_new_file_item(e), 0)
-    e._on_item_clicked(_new_script_item(e), 0)
 
     assert sorted(p.name for p in tmp_path.iterdir()) == ["proj.blunder"]
-    assert proj.scripts == ()
 
 
 def test_no_symlink_when_project_has_no_path(
