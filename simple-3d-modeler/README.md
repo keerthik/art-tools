@@ -66,6 +66,15 @@ Default bindings (customizable via **File > Keybindings**):
 - **Middle-click drag** — Pan (scales with mouse.x)
 - **Scroll wheel** — Zoom (scales with mouse.scroll_y)
 
+### Configuration model
+
+Both keybindings and preferences use a two-tier scheme:
+
+- `assets/defaults/` — canonical defaults shipped with the build.
+- `assets/config/` — user override file. Anything you put here wins; keys you omit fall through to `defaults/`. Editing via **File > Keybindings** / **File > Preferences** always opens the user file (never the defaults), creating an empty `[]` / `{}` if it doesn't yet exist.
+
+For keybindings, an override entry whose `key` matches a default replaces that default; entries with new `key` values are added on top.
+
 ### Keybindings
 
 Edit `assets/config/keybindings.json` (or via **File > Keybindings**). Bindings support a `scale` array to map mouse axes to the action:
