@@ -5,7 +5,7 @@ See ``.llm/project_file.md`` for the design and
 """
 
 from Project.operations import ApplyContext, Operation, all_types, lookup, register
-from Project.project import Project
+from Project.project import Project, ScriptRef
 from Project.state import SceneState
 
 __all__ = [
@@ -13,6 +13,7 @@ __all__ = [
     "Operation",
     "Project",
     "SceneState",
+    "ScriptRef",
     "all_types",
     "lookup",
     "register",

@@ -10,11 +10,19 @@ from __future__ import annotations
 
 import json
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 from Project.operations import lookup as lookup_op_class
 from Project.operations.base import ApplyContext, Operation
 from Project.state import SceneState
+
+
+@dataclass(frozen=True)
+class ScriptRef:
+    """A named reference to a Python script holding parametric definitions."""
+    name: str
+    path: str  # as-stored: relative to project dir when possible
 
 
 class Project:
@@ -28,6 +36,7 @@ class Project:
         self._state: SceneState = SceneState.empty()
         self._dirty: bool = False
         self._next_op_id: int = 1
+        self._scripts: list[ScriptRef] = []
 
     # --- Properties ---
 
@@ -50,6 +59,66 @@ class Project:
     @property
     def is_dirty(self) -> bool:
         return self._dirty
+
+    @property
+    def scripts(self) -> tuple[ScriptRef, ...]:
+        return tuple(self._scripts)
+
+    # --- Script references ---
+
+    def add_script(self, name: str, path: Path | str) -> ScriptRef:
+        """Reference a Python script under *name*. Stored relative to the
+        project dir when possible. Marks the project dirty.
+        """
+        if not name:
+            raise ValueError("Script name must be non-empty")
+        if any(s.name == name for s in self._scripts):
+            raise ValueError(f"Script name already registered: {name!r}")
+        stored = self._normalize_script_path(path)
+        ref = ScriptRef(name=name, path=stored)
+        self._scripts.append(ref)
+        self._dirty = True
+        return ref
+
+    def remove_script(self, name: str) -> None:
+        """Unregister a script by name. Raises KeyError if unknown."""
+        for i, s in enumerate(self._scripts):
+            if s.name == name:
+                del self._scripts[i]
+                self._dirty = True
+                return
+        raise KeyError(f"No script registered under name: {name!r}")
+
+    def has_script(self, name: str) -> bool:
+        return any(s.name == name for s in self._scripts)
+
+    def script_path(self, name: str) -> Path | None:
+        """Resolve a registered script name to an absolute path. Returns
+        None if *name* is not registered. The file may not exist on disk.
+        """
+        for s in self._scripts:
+            if s.name == name:
+                return self._resolve_script_path(s.path)
+        return None
+
+    def _normalize_script_path(self, path: Path | str) -> str:
+        """Store relative-to-project-dir when the path is inside the
+        project tree; otherwise store whatever the caller provided."""
+        p = Path(path)
+        if self._path is not None and p.is_absolute():
+            try:
+                rel = p.resolve().relative_to(self._path.parent.resolve())
+                return rel.as_posix()
+            except ValueError:
+                # Not under project dir — keep absolute
+                return str(p)
+        return p.as_posix() if not p.is_absolute() else str(p)
+
+    def _resolve_script_path(self, stored: str) -> Path:
+        p = Path(stored)
+        if not p.is_absolute() and self._path is not None:
+            return (self._path.parent / p).resolve()
+        return p
 
     # --- Mutation ---
 
@@ -98,6 +167,9 @@ class Project:
             raise ValueError("Project has no path; pass one to save()")
         data = {
             "version": self.SCHEMA_VERSION,
+            "scripts": [
+                {"name": s.name, "path": s.path} for s in self._scripts
+            ],
             "operations": [
                 {
                     "id": op._id,
@@ -125,6 +197,19 @@ class Project:
                 f"(this build supports {cls.SCHEMA_VERSION})"
             )
         proj = cls(path=path)
+        for entry in data.get("scripts", []):
+            name = entry.get("name")
+            spath = entry.get("path")
+            if not name or spath is None:
+                continue
+            if any(s.name == name for s in proj._scripts):
+                print(
+                    f"Duplicate script name {name!r} in project file; "
+                    f"keeping first occurrence",
+                    file=sys.stderr,
+                )
+                continue
+            proj._scripts.append(ScriptRef(name=name, path=str(spath)))
         max_id = 0
         for entry in data.get("operations", []):
             op_class = lookup_op_class(entry["type"])
