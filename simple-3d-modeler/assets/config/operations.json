@@ -79,6 +79,23 @@
                     "id": "project.redo",
                     "description": "Move the project history head forward by one operation (if a redo tail exists) and replay.",
                     "recordable": false
+                },
+                {
+                    "id": "project.add_script",
+                    "description": "Reference a Python script (parametric definitions) by unique name. Stored as project metadata; not part of the op history.",
+                    "recordable": false,
+                    "params": {
+                        "name": "string (unique within the project)",
+                        "path": "string (stored relative to project dir when possible)"
+                    }
+                },
+                {
+                    "id": "project.remove_script",
+                    "description": "Unregister a referenced script by name.",
+                    "recordable": false,
+                    "params": {
+                        "name": "string"
+                    }
                 }
             ]
         },

@@ -58,6 +58,10 @@ Encoding: UTF-8 JSON, indented for diff-friendliness.
         "app":      "blunder",
         "app_version": "0.x"
     },
+    "scripts": [
+        { "name": "geom_lib",  "path": "scripts/geom_lib.py"  },
+        { "name": "fasteners", "path": "../shared/fasteners.py" }
+    ],
     "operations": [
         {
             "id":     "op_0001",
@@ -73,7 +77,7 @@ Encoding: UTF-8 JSON, indented for diff-friendliness.
             "id":     "op_0003",
             "type":   "parametric.script",
             "params": {
-                "source": "scene.set(Mesh.sphere(radius=2.0))"
+                "source": "scene.set(geom_lib.bracket(width=10))"
             }
         }
     ],
@@ -85,6 +89,15 @@ Field semantics:
 
 - `version` — schema version. Bump on breaking changes; loader migrates
   older versions forward.
+- `scripts` — list of referenced Python script files. Each entry is
+  `{ name, path }`. Names are unique within the project and identify a
+  script for use from `parametric.script` ops (e.g. functions in
+  `geom_lib.py` are exposed under the `geom_lib` namespace at runtime).
+  Paths are stored relative to the project file's directory when the
+  script lives inside the project tree, absolute otherwise. The file is
+  **referenced**, not embedded — moving a project requires bringing the
+  scripts along (or absolute paths). Missing scripts are reported but
+  don't fail load; ops that depend on them will fail at apply time.
 - `operations` — ordered list. **Stored as the full undo+redo span.** The
   `head` cursor decides how many are *active*.
 - `head` — count of operations currently applied (`0..len(operations)`).
@@ -101,9 +114,47 @@ Field semantics:
 - `params` — JSON-serializable parameter dict. Schema is per-op-type and
   validated by the registered op class.
 
-Asset paths inside `params` are stored **relative to the project file's
-directory** so projects are portable. Absolute paths are preserved as a
-fallback if the asset lives outside the project root.
+Asset paths inside `params` and script paths inside `scripts` are stored
+**relative to the project file's directory** so projects are portable.
+Absolute paths are preserved as a fallback if the file lives outside the
+project root.
+
+Backward compat: a project file without a `scripts` key loads as if it
+were `[]`. This is not a schema bump — older `.blunder` files remain
+valid v1.
+
+## Referenced scripts
+
+A project may reference one or more Python scripts that hold reusable
+parametric definitions (functions, classes, constants). Scripts are
+**project metadata**, not part of the operation history — adding or
+removing a script is not a recordable op.
+
+Lifecycle:
+
+- `Project.add_script(name, path)` — register a script under *name*. The
+  *name* must be unique; *path* is stored relative to the project dir
+  when possible. Marks the project dirty.
+- `Project.remove_script(name)` — unregister; marks dirty.
+- `Project.scripts` — read-only list of `ScriptRef(name, path)` records.
+- `Project.script_path(name)` — resolve to an absolute `Path`, or `None`
+  if the name is not registered. Resolves relatives against
+  `Project.path.parent` when present.
+
+Future (`parametric` panel): the parametric runtime imports each script
+into its execution namespace under the script's *name*, so a
+`parametric.script` op's `source` can call `geom_lib.bracket(width=10)`
+without explicit imports. Editing a referenced script on disk takes
+effect on the next replay / Run.
+
+What's intentionally not (yet) modeled:
+
+- Hashing or version-pinning scripts. A script changing on disk silently
+  changes replay output; this is by design (live editing) but means
+  `.blunder` files are not reproducible without their script tree.
+- Embedding script contents in the JSON. Scripts are referenced by path
+  to keep diffs clean and let users edit them in their normal editor.
+- Recording script add/remove in the op history. They're metadata.
 
 ## Operation registry
 
