@@ -85,7 +85,8 @@ python -m tools.ascii_fbx_to_binary input.fbx.ascii output.fbx
 Default bindings (customizable via **File > Keybindings**):
 
 - **Right-click drag** — Rotate (scales with mouse.x, mouse.y)
-- **Shift+Right-click drag** — Turntable (yaw only, maintains pitch; blue Z-axis shown)
+- **Shift (held)** — Show blue Z-axis line plus colored **X/Y/Z** labels at the grid edges and the top of the Z line
+- **Shift+Right-click drag** — Turntable (yaw only, maintains pitch)
 - **Middle-click drag** — Pan (scales with mouse.x)
 - **Scroll wheel** — Zoom (scales with mouse.scroll_y)
 
