@@ -15,13 +15,15 @@ from OpenGL.GL import (
     glMatrixMode, glLoadIdentity, glOrtho, glMultMatrixf,
     glTranslatef, glRotatef, glScalef, glBegin, glEnd, glVertex3fv, glNormal3fv,
     glColor3f, glColor4f, glLineWidth, glRasterPos2f,
+    glGetDoublev, glGetIntegerv,
     GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT, GL_DEPTH_TEST, GL_LIGHTING,
     GL_LIGHT0, GL_TRIANGLES, GL_LINES, GL_MODELVIEW, GL_PROJECTION,
+    GL_MODELVIEW_MATRIX, GL_PROJECTION_MATRIX, GL_VIEWPORT,
     GL_COLOR_MATERIAL, GL_NORMALIZE,
     glLightfv, GL_POSITION, GL_AMBIENT, GL_DIFFUSE, GL_SPECULAR,
     glColorMaterial, GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE,
 )
-from OpenGL.GLU import gluPerspective
+from OpenGL.GLU import gluPerspective, gluProject
 
 from FileInterfaces import get_all_supports, get_supported_extensions
 from FileInterfaces.base import FileFormatSupport, MeshData
@@ -314,6 +316,17 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
         glLoadIdentity()
         self.camera.apply()
+
+        # Capture matrices while modelview reflects the camera, so axis
+        # labels can project world positions to screen coords at the end.
+        label_matrices = None
+        if self._show_turntable_axis:
+            label_matrices = (
+                glGetDoublev(GL_MODELVIEW_MATRIX),
+                glGetDoublev(GL_PROJECTION_MATRIX),
+                glGetIntegerv(GL_VIEWPORT),
+            )
+
         self._draw_grid()
 
         if self._show_turntable_axis:
@@ -323,6 +336,9 @@ class Viewport(BlunderMixin, QOpenGLWidget):
             self._draw_mesh()
         else:
             self._draw_supported_formats()
+
+        if label_matrices is not None:
+            self._draw_axis_labels(*label_matrices)
 
     @property
     def axis_colors(self) -> bool:
@@ -378,6 +394,37 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         glEnd()
         glLineWidth(1.0)
         glEnable(GL_LIGHTING)
+
+    def _draw_axis_labels(self, modelview, projection, viewport):
+        """Render 'X', 'Y', 'Z' labels in axis colors at each grid edge and the Z line."""
+        from PySide6.QtGui import QPainter, QFont, QColor
+
+        extent = 5
+        z_top = 5
+        red = QColor(204, 51, 51)
+        green = QColor(51, 204, 51)
+        blue = QColor(102, 128, 255)
+        labels = [
+            ((extent, 0, 0), "X", red),
+            ((-extent, 0, 0), "X", red),
+            ((0, extent, 0), "Y", green),
+            ((0, -extent, 0), "Y", green),
+            ((0, 0, z_top), "Z", blue),
+        ]
+
+        painter = QPainter(self)
+        painter.setFont(QFont("Consolas", 12, QFont.Weight.Bold))
+        h = self.height()
+        for (wx, wy, wz), text, color in labels:
+            try:
+                sx, sy, sz = gluProject(wx, wy, wz, modelview, projection, viewport)
+            except Exception:
+                continue
+            if sz < 0.0 or sz > 1.0:
+                continue
+            painter.setPen(color)
+            painter.drawText(int(sx), h - int(sy), text)
+        painter.end()
 
     def _draw_mesh(self):
         """Render the loaded mesh, lit or unlit depending on the toggle."""
