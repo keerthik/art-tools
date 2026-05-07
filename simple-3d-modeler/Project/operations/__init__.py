@@ -9,6 +9,7 @@ from Project.operations.registry import all_types, lookup, register
 
 # Importing the op modules triggers their @register decorators.
 from Project.operations import mesh_ops  # noqa: F401
+from Project.operations import parametric_ops  # noqa: F401
 
 __all__ = [
     "ApplyContext",

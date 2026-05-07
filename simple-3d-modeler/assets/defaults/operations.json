@@ -160,10 +160,18 @@
                 },
                 {
                     "id": "parametric.script",
-                    "description": "Recorded execution of a Python script against the parametric runtime API.",
+                    "description": "Recorded execution of an inline Python script against the parametric runtime API. (Planned; not yet implemented.)",
                     "recordable": true,
                     "params": {
                         "source": "string"
+                    }
+                },
+                {
+                    "id": "parametric.run_script",
+                    "description": "Replay a referenced .blx script file through the parametric runtime; the script is read fresh on every apply so on-disk edits propagate.",
+                    "recordable": true,
+                    "params": {
+                        "path": "string (resolved relative to project dir like mesh.load)"
                     }
                 }
             ]
