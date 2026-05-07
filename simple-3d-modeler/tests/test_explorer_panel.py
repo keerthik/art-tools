@@ -298,3 +298,63 @@ def test_existing_target_with_different_target_is_refused(
     target = tmp_path / "asset.fbx"
     assert not target.is_symlink()
     assert target.read_bytes() == b"existing"
+
+
+# --- Script run trigger ---
+
+def _script_item(e: Explorer, name: str):
+    scripts_node = _top_nodes(e)["Scripts"]
+    for i in range(scripts_node.childCount()):
+        child = scripts_node.child(i)
+        if child.data(0, Explorer._ROLE_NAME) == name:
+            return child
+    return None
+
+
+def test_script_rows_carry_kind_and_name(qapp):
+    proj = Project()
+    proj.add_script("geom_lib", "scripts/geom_lib.py")
+    e = Explorer()
+    e.set_project(proj)
+    item = _script_item(e, "geom_lib")
+    assert item is not None
+    assert item.data(0, Explorer._ROLE_KIND) == Explorer._KIND_SCRIPT_ENTRY
+    assert item.data(0, Explorer._ROLE_NAME) == "geom_lib"
+
+
+def test_double_click_on_script_emits_run_request(qapp):
+    proj = Project()
+    proj.add_script("geom_lib", "scripts/geom_lib.py")
+    e = Explorer()
+    e.set_project(proj)
+
+    captured: list[str] = []
+    e.script_run_requested.connect(captured.append)
+    e._on_item_double_clicked(_script_item(e, "geom_lib"), 0)
+    assert captured == ["geom_lib"]
+
+
+def test_double_click_on_new_script_does_not_emit(qapp):
+    e = Explorer()
+    e.set_project(Project())
+
+    captured: list[str] = []
+    e.script_run_requested.connect(captured.append)
+    e._on_item_double_clicked(_new_script_item(e), 0)
+    assert captured == []
+
+
+def test_double_click_on_file_row_does_not_emit(qapp, tmp_path):
+    path = str(FIXTURES / "triangle.fbx")
+    proj = Project()
+    proj.append(MeshLoadOp(path=path))
+    e = Explorer()
+    e.set_project(proj)
+
+    files_node = _top_nodes(e)["Files"]
+    file_item = files_node.child(1)  # 0 is [new file]
+
+    captured: list[str] = []
+    e.script_run_requested.connect(captured.append)
+    e._on_item_double_clicked(file_item, 0)
+    assert captured == []

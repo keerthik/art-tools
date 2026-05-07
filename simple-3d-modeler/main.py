@@ -16,6 +16,7 @@ from Panels.explorer_panel import Explorer
 from Panels.outliner_panel import Outliner
 from Project import Project
 from Project.operations.mesh_ops import MeshLoadOp
+from Project.operations.parametric_ops import ParametricRunScriptOp
 from viewport import Viewport
 from workspace import Workspace
 
@@ -141,6 +142,7 @@ class MainWindow(QMainWindow):
         )
         self.explorer = Explorer()
         self.explorer.set_project(self.project)
+        self.explorer.script_run_requested.connect(self._on_script_run_requested)
         self.docks.add_panel(
             "Explorer",
             self.explorer,
@@ -267,6 +269,20 @@ class MainWindow(QMainWindow):
     def undo(self):
         if self.project.undo():
             self._sync_project_views()
+
+    def _on_script_run_requested(self, name: str):
+        ref_path = next(
+            (s.path for s in self.project.scripts if s.name == name), None
+        )
+        if ref_path is None:
+            print(f"Script not registered: {name!r}", file=sys.stderr)
+            return
+        try:
+            self.project.append(ParametricRunScriptOp(path=ref_path))
+        except Exception as e:
+            print(f"Script run failed: {e}", file=sys.stderr)
+            return
+        self._sync_project_views(reset_camera=True)
 
     def redo(self):
         if self.project.redo():

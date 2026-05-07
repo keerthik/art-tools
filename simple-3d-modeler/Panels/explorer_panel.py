@@ -26,7 +26,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -42,6 +42,11 @@ from Project import Project
 class Explorer(BlunderWidget):
     blunder_name = "Explorer"
 
+    # Emitted with the script's registered name when the user double-clicks
+    # a script row. Wired in ``main.py`` to append a ``parametric.run_script``
+    # op so the runtime executes the .blx and the result lands in the viewport.
+    script_run_requested = Signal(str)
+
     COLOR_HEADER = QColor(180, 180, 220)
     COLOR_ITEM = QColor(220, 220, 220)
     COLOR_EMPTY = QColor(140, 140, 140)
@@ -52,8 +57,10 @@ class Explorer(BlunderWidget):
     NEW_SCRIPT_TEXT = "[new script]"
 
     _ROLE_KIND = Qt.ItemDataRole.UserRole
+    _ROLE_NAME = Qt.ItemDataRole.UserRole + 1
     _KIND_NEW_FILE = "new_file"
     _KIND_NEW_SCRIPT = "new_script"
+    _KIND_SCRIPT_ENTRY = "script_entry"
     _NEW_KINDS = (_KIND_NEW_FILE, _KIND_NEW_SCRIPT)
 
     def __init__(self, parent=None):
@@ -70,6 +77,7 @@ class Explorer(BlunderWidget):
         )
         self._tree.setRootIsDecorated(True)
         self._tree.itemClicked.connect(self._on_item_clicked)
+        self._tree.itemDoubleClicked.connect(self._on_item_double_clicked)
         self._tree.itemSelectionChanged.connect(self._update_new_item_colors)
 
         layout = QVBoxLayout(self)
@@ -121,6 +129,8 @@ class Explorer(BlunderWidget):
             for s in scripts:
                 child = QTreeWidgetItem([f"{s.name} — {s.path}"])
                 child.setForeground(0, self.COLOR_ITEM)
+                child.setData(0, self._ROLE_KIND, self._KIND_SCRIPT_ENTRY)
+                child.setData(0, self._ROLE_NAME, s.name)
                 scripts_node.addChild(child)
         else:
             placeholder = QTreeWidgetItem(["(none)"])
@@ -163,6 +173,13 @@ class Explorer(BlunderWidget):
             self._add_new_file()
         elif kind == self._KIND_NEW_SCRIPT:
             self._add_new_script()
+
+    def _on_item_double_clicked(self, item: QTreeWidgetItem, column: int) -> None:
+        if item.data(0, self._ROLE_KIND) != self._KIND_SCRIPT_ENTRY:
+            return
+        name = item.data(0, self._ROLE_NAME)
+        if name:
+            self.script_run_requested.emit(name)
 
     def _add_new_file(self) -> None:
         source = self._prompt_file("Add file to project", "All Files (*)")
