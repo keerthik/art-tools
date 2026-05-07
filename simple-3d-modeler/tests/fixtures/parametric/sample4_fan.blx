@@ -1,0 +1,10 @@
+# Radial array of a single shape.
+import numpy as np
+
+blade = Mesh.box(size=(0.05, 0.4, 1.0))
+fan = Mesh.merge(*[
+    blade.rotate(y=angle)
+    for angle in np.linspace(0, 360, 6, endpoint=False)
+])
+
+scene.set(fan)

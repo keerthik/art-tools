@@ -1,0 +1,15 @@
+# Top-level constants surface as the "parameters" of the script.
+RUNGS = 8
+HEIGHT = 3.0
+
+rail_l = Mesh.cylinder(radius=0.05, height=HEIGHT).translate(x=-0.4)
+rail_r = Mesh.cylinder(radius=0.05, height=HEIGHT).translate(x= 0.4)
+
+rungs = [
+    Mesh.cylinder(radius=0.03, height=0.8)
+        .rotate(z=90)
+        .translate(y=HEIGHT * (i + 1) / (RUNGS + 1))
+    for i in range(RUNGS)
+]
+
+scene.set(Mesh.merge(rail_l, rail_r, *rungs))

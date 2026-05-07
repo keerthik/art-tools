@@ -1,0 +1,2 @@
+# Single primitive, default scene assignment.
+scene.set(Mesh.cube(size=2.0))
