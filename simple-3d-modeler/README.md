@@ -6,8 +6,9 @@ A lightweight Python GUI tool for simple 3D modeling, aimed at game development 
 
 - 3D viewport with orbit/pan/zoom mouse controls
 - FBX (binary) and Blender `.blend` file loading with unlit/lit mesh display
-- Project files (`.blunder`) — operation history with undo/redo and editable past ops; replay regenerates the scene. May reference Python scripts holding parametric definitions (consumed by upcoming parametric panel).
-- Dockable panel system (viewport, outliner, explorer, properties, console). The Outliner panel lists the current project's operation stack with the redo tail dimmed; the Explorer panel lists every external file (referenced by `mesh.load` ops) and registered script in the project. Each Explorer group has a dim `[new file]` / `[new script]` row at the top: `[new file]` opens a file picker and symlinks the chosen file into the project directory; `[new script]` creates an empty `.blx` file (`script.blx`, `script_1.blx`, ...) next to the project file and registers it as a script.
+- Project files (`.blunder`) — operation history with undo/redo and editable past ops; replay regenerates the scene. May reference Python scripts holding parametric definitions.
+- Parametric `.blx` scripts — Python-syntax scripts that build meshes via a small `Mesh` API (`cube`, `box`, `cylinder`, `translate`, `rotate`, `merge`) and hand the result to `scene.set(...)`. Double-click a registered script in the Explorer to append a `parametric.run_script` op; the file is re-read on every replay so on-disk edits propagate.
+- Dockable panel system (viewport, outliner, explorer, properties, console). The Outliner panel lists the current project's operation stack with the redo tail dimmed; the Explorer panel lists every external file (referenced by `mesh.load` ops) and registered script in the project. Each Explorer group has a dim `[new file]` / `[new script]` row at the top: `[new file]` opens a file picker and symlinks the chosen file into the project directory; `[new script]` creates an empty `.blx` file (`script.blx`, `script_1.blx`, ...) next to the project file and registers it as a script. Double-clicking an existing script row runs it through the parametric runtime.
 - Console panel with colored Python traceback output and captured stdout/stderr
 - Pluggable file format system — add new formats by dropping a module into `FileInterfaces/`
 - Supported formats shown in viewport when no file is loaded
@@ -20,10 +21,10 @@ A lightweight Python GUI tool for simple 3D modeling, aimed at game development 
 
 ### Planned
 
-- Basic primitive creation (cubes, spheres, cylinders, planes)
 - Vertex/edge/face editing
 - Simple material/color assignment
 - Export to common game-ready formats (OBJ, glTF)
+- Parametric panel — code editor with syntax highlighting that drives the same `parametric.run_script` flow currently triggered from Explorer.
 
 ## Requirements
 
@@ -50,6 +51,28 @@ uv run python main.py
 - **File > Undo** (Ctrl+Z) / **Redo** (Ctrl+Shift+Z) — move through the project's operation history
 
 Supported import formats are determined at runtime by the `FileInterfaces/` modules (currently: FBX (binary), Blender). The last opened project is reopened automatically on launch.
+
+### Parametric scripts (`.blx`)
+
+A `.blx` file is a Python-syntax script evaluated against a small mesh API. The runtime exposes:
+
+- `Mesh.cube(size)`, `Mesh.box(size)` — axis-aligned primitives centered at origin (`size` is a scalar or `(x, y, z)` tuple).
+- `Mesh.cylinder(radius, height, segments=32)` — Y-axis cylinder centered at origin.
+- `mesh.translate(x, y, z)`, `mesh.rotate(x, y, z, radians=False)` — chainable, return new `Mesh`.
+- `Mesh.merge(*meshes)` — concatenate meshes into one.
+- `scene.set(mesh)` — declare the result for rendering.
+- `np` — numpy, pre-bound for `np.linspace` and friends.
+
+Y-up, right-handed; rotations in degrees by default.
+
+Workflow:
+
+1. Save a project (Explorer's `[new script]` row needs the project path on disk).
+2. Click `[new script]` in the Explorer's Scripts group — creates `script.blx` (or `script_N.blx`) next to the project file and registers it.
+3. Edit the script in your editor of choice. Sample bodies live in `tests/fixtures/parametric/sample{1..4}_*.blx`.
+4. Double-click the script row to run it. The result becomes the current scene and the run is recorded as a `parametric.run_script` op in the project's history (so undo/redo and save/reload work).
+
+Reference: `.llm/sample_parametric_script.md` (language draft) and `.llm/parametric.md` (panel + runtime roadmap).
 
 ASCII FBX files are not supported by the FBX loader. To convert an ASCII FBX to binary, use:
 
@@ -151,7 +174,10 @@ simple-3d-modeler/
 │   ├── dock_system.py         # Dockable panel system (DockPanel, DockManager)
 │   ├── console_panel.py       # Console panel (colored tracebacks, stdout capture)
 │   ├── outliner_panel.py      # Outliner panel (project op stack with redo dimming)
-│   └── explorer_panel.py      # Explorer panel (referenced files + registered scripts)
+│   ├── explorer_panel.py      # Explorer panel (referenced files + registered scripts; dbl-click runs script)
+│   └── parametric/            # .blx runtime + Mesh/scene API (Qt-free; future panel)
+│       ├── api.py             # Mesh primitives, transforms, merge; Scene proxy
+│       └── runtime.py         # ParametricRuntime — compile + exec .blx
 ├── assets/
 │   ├── icon.svg               # App icon (taskbar/dock, set at startup)
 │   ├── config/
@@ -171,7 +197,7 @@ simple-3d-modeler/
 ├── Project/                   # Project file model (operation history, undo/redo)
 │   ├── project.py             # Project: append/undo/redo/edit/save/load
 │   ├── state.py               # SceneState (immutable, threaded through replay)
-│   └── operations/            # Operation ABC + registry + built-in mesh ops
+│   └── operations/            # Operation ABC + registry + built-in ops (mesh + parametric)
 ├── tools/
 │   └── ascii_fbx_to_binary.py # ASCII FBX → binary FBX converter (CLI + API)
 └── tests/
