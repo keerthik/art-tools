@@ -426,30 +426,37 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         def to_screen(wx, wy, wz):
             """Project a world point to widget pixel coords (x right, y down)."""
             clip = proj @ (mv @ np.array([wx, wy, wz, 1.0]))
-            if clip[3] == 0.0:
+            cw = clip[3]
+            # Standard clip-space frustum depth test: visible iff cw > 0 and
+            # -cw <= clip[2] <= cw. Without this, a point at/just past the
+            # camera plane produces NDC values that overflow C int32 inside
+            # QPainter.drawText.
+            if cw <= 0 or clip[2] < -cw or clip[2] > cw:
                 return None
-            ndc = clip[:3] / clip[3]
+            ndc = clip[:3] / cw
             sx = (ndc[0] * 0.5 + 0.5) * vw + vx
             sy = (ndc[1] * 0.5 + 0.5) * vh + vy
             return sx, h - sy  # flip GL bottom-up to widget top-down
 
         painter = QPainter(self)
-        painter.setFont(QFont("Consolas", 14, QFont.Weight.Bold))
-        fm = painter.fontMetrics()
+        try:
+            painter.setFont(QFont("Consolas", 14, QFont.Weight.Bold))
+            fm = painter.fontMetrics()
 
-        def draw(text, color, cx, cy):
-            painter.setPen(color)
-            tw = fm.horizontalAdvance(text)
-            painter.drawText(int(cx - tw / 2), int(cy + fm.ascent() / 2), text)
+            def draw(text, color, cx, cy):
+                painter.setPen(color)
+                tw = fm.horizontalAdvance(text)
+                painter.drawText(int(cx - tw / 2), int(cy + fm.ascent() / 2), text)
 
-        x_screen = to_screen(xx, xy, 0)
-        if x_screen is not None:
-            draw("X", red, *x_screen)
-        y_screen = to_screen(yx, yy, 0)
-        if y_screen is not None:
-            draw("Y", green, *y_screen)
-        draw("Z", blue, w / 2, h / 2)
-        painter.end()
+            x_screen = to_screen(xx, xy, 0)
+            if x_screen is not None:
+                draw("X", red, *x_screen)
+            y_screen = to_screen(yx, yy, 0)
+            if y_screen is not None:
+                draw("Y", green, *y_screen)
+            draw("Z", blue, w / 2, h / 2)
+        finally:
+            painter.end()
 
     def _draw_mesh(self):
         """Render the loaded mesh, lit or unlit depending on the toggle."""
