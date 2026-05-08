@@ -421,3 +421,146 @@ class TestShiftHeldAxis:
 
         draw_axis.assert_not_called()
         draw_labels.assert_not_called()
+
+    def _recording_painter_class(self, captured):
+        """Return a stand-in QPainter that records drawText args.
+
+        Used to drive `_draw_axis_labels` without a live paint device. The
+        real `_draw_axis_labels` does `from PySide6.QtGui import QPainter`
+        inside the function, so we patch `PySide6.QtGui.QPainter` to this.
+        """
+        class _RecordingPainter:
+            def __init__(self, *_a, **_kw):
+                pass
+
+            def setFont(self, _font):
+                pass
+
+            def setPen(self, _color):
+                pass
+
+            def fontMetrics(self):
+                class _FM:
+                    def horizontalAdvance(self, _text):
+                        return 10
+
+                    def ascent(self):
+                        return 10
+                return _FM()
+
+            def drawText(self, x, y, text):
+                captured.append((x, y, text))
+
+            def end(self):
+                pass
+
+        return _RecordingPainter
+
+    def test_axis_labels_overflow_when_clip_w_is_tiny(self, qapp):
+        """Reproduces the runtime overflow seen on bare Shift press.
+
+        Symptom in the app:
+            viewport.py:443: RuntimeWarning: libshiboken: Overflow: Value
+            1669843964486703382528 exceeds limits of type [signed] "i" (4 bytes).
+                painter.drawText(int(cx - tw / 2), int(cy + fm.ascent() / 2), text)
+
+        Cause: `to_screen()` only rejects clip[3] == 0.0 exactly. When clip[3]
+        is tiny-but-nonzero (a label anchor sitting almost on the camera
+        plane), NDC = clip[:3] / clip[3] balloons to ~1e21, the resulting
+        pixel coordinate exceeds C int32, and shiboken refuses to pass it to
+        QPainter.drawText.
+
+        Why the existing `test_paintgl_renders_when_shift_held` misses it:
+        it mocks `glGetDoublev` to all-zeros, so clip[3] == 0 and the early
+        return in `to_screen` short-circuits before `drawText` is ever called.
+        That hides the missing guard against tiny clip[3].
+        """
+        import math as _math
+
+        vp = Viewport()
+
+        # Modelview that places world (5, 0, 0) at eye_z = -1e-20 (just barely
+        # in front of the camera). Stored column-major, the way glGetDoublev
+        # delivers GL matrices.
+        mv = [
+            1.0, 0.0, 0.0, 0.0,        # col 0
+            0.0, 1.0, 0.0, 0.0,        # col 1
+            0.0, 0.0, 1.0, 0.0,        # col 2
+            0.0, 0.0, -1e-20, 1.0,     # col 3 (translation)
+        ]
+        # Standard gluPerspective(45, 1, 0.01, 1000.0) projection, column-major.
+        f = 1.0 / _math.tan(_math.radians(22.5))
+        near, far = 0.01, 1000.0
+        proj = [
+            f, 0.0, 0.0, 0.0,                                  # col 0
+            0.0, f, 0.0, 0.0,                                  # col 1
+            0.0, 0.0, (far + near) / (near - far), -1.0,       # col 2
+            0.0, 0.0, 2 * far * near / (near - far), 0.0,      # col 3
+        ]
+        viewport_dims = [0, 0, 800, 600]
+
+        captured: list = []
+        with patch("PySide6.QtGui.QPainter", self._recording_painter_class(captured)):
+            vp._draw_axis_labels(mv, proj, viewport_dims)
+
+        INT32_MAX = 2**31 - 1
+        overflowed = [
+            (x, y, t) for x, y, t in captured
+            if abs(int(x)) > INT32_MAX or abs(int(y)) > INT32_MAX
+        ]
+        assert not overflowed, (
+            "drawText received int32-overflow coords — shiboken will reject "
+            "these at the C boundary (`Overflow: Value ... exceeds limits of "
+            f"type [signed] \"i\"`). Offending calls: {overflowed}"
+        )
+
+    def test_paintgl_overflow_reaches_drawtext_on_shift(self, qapp):
+        """End-to-end: paintGL with `_show_turntable_axis=True` and matrices
+        that produce tiny clip[3] should propagate into a drawText call with
+        int32-overflow args. This pins the full path keyPressEvent →
+        update() → paintGL → _draw_axis_labels → painter.drawText.
+        """
+        import math as _math
+
+        vp = Viewport()
+        vp._show_turntable_axis = True
+
+        f = 1.0 / _math.tan(_math.radians(22.5))
+        near, far = 0.01, 1000.0
+        mv = [
+            1.0, 0.0, 0.0, 0.0,
+            0.0, 1.0, 0.0, 0.0,
+            0.0, 0.0, 1.0, 0.0,
+            0.0, 0.0, -1e-20, 1.0,
+        ]
+        proj = [
+            f, 0.0, 0.0, 0.0,
+            0.0, f, 0.0, 0.0,
+            0.0, 0.0, (far + near) / (near - far), -1.0,
+            0.0, 0.0, 2 * far * near / (near - far), 0.0,
+        ]
+        viewport_dims = [0, 0, 800, 600]
+
+        captured: list = []
+        with patch("PySide6.QtGui.QPainter", self._recording_painter_class(captured)), \
+             patch.object(vp, "_draw_grid"), \
+             patch.object(vp, "_draw_supported_formats"), \
+             patch.object(vp, "_draw_turntable_axis"), \
+             patch("viewport.glClear"), \
+             patch("viewport.glLoadIdentity"), \
+             patch("viewport.glGetDoublev", side_effect=[mv, proj]), \
+             patch("viewport.glGetIntegerv", return_value=viewport_dims), \
+             patch.object(vp.camera, "apply"):
+            vp.paintGL()
+
+        INT32_MAX = 2**31 - 1
+        overflowed = [
+            (x, y, t) for x, y, t in captured
+            if abs(int(x)) > INT32_MAX or abs(int(y)) > INT32_MAX
+        ]
+        assert not overflowed, (
+            "paintGL → _draw_axis_labels → drawText received int32-overflow "
+            "coords. shiboken rejects this at the C boundary, leaving QPainter "
+            "un-`end()`-ed (\"Cannot destroy paint device that is being "
+            f"painted\"). Offending calls: {overflowed}"
+        )
