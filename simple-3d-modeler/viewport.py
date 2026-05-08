@@ -398,9 +398,9 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         glEnable(GL_LIGHTING)
 
     def _draw_axis_labels(self, modelview, projection, viewport):
-        """Render 'X', 'Y', 'Z' labels in axis colors at fixed window positions:
-        X centered along the top edge, Y centered along the right edge, Z at the
-        window center.
+        """Render 'X', 'Y', 'Z' labels in axis colors. X tracks the midpoint of a
+        red grid edge-line, Y tracks the midpoint of a green grid edge-line, Z
+        stays at the window center.
         """
         from PySide6.QtGui import QPainter, QFont, QColor
 
@@ -408,39 +408,30 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         green = QColor(51, 204, 51)
         blue = QColor(102, 128, 255)
 
-        # # --- World-space placement (commented out) ---
-        # # Project the midpoint of each colored grid edge-line into screen
-        # # space, so labels track the camera. Re-enable to label the actual
-        # # geometry instead of the window edges.
-        # extent = self._GRID_EXTENT
-        # labels = [
-        #     ((extent, 0, 0), "X", red),
-        #     ((-extent, 0, 0), "X", red),
-        #     ((0, extent, 0), "Y", green),
-        #     ((0, -extent, 0), "Y", green),
-        #     ((0, 0, extent), "Z", blue),
-        # ]
-        # # OpenGL stores matrices column-major; reshape with order='F' so
-        # # numpy multiplication matches the GL convention: clip = P · MV · v.
-        # mv = np.array(modelview, dtype=np.float64).reshape(4, 4, order="F")
-        # proj = np.array(projection, dtype=np.float64).reshape(4, 4, order="F")
-        # vx, vy, vw, vh = viewport
-        # widget_h = self.height()
-        # for (wx, wy, wz), text, color in labels:
-        #     clip = proj @ (mv @ np.array([wx, wy, wz, 1.0]))
-        #     if clip[3] == 0.0:
-        #         continue
-        #     ndc = clip[:3] / clip[3]
-        #     if not (-1.0 <= ndc[2] <= 1.0):
-        #         continue  # behind the camera or past the far plane
-        #     sx = (ndc[0] * 0.5 + 0.5) * vw + vx
-        #     sy = (ndc[1] * 0.5 + 0.5) * vh + vy
-        #     painter.setPen(color)
-        #     painter.drawText(int(sx), widget_h - int(sy), text)
+        # World-space midpoints of the colored grid edge-lines. The grid sits on
+        # z=0, so each midpoint is fully described by its (world x, world y).
+        extent = self._GRID_EXTENT
+        xx, xy = extent, 0   # red edge at x=+extent, midpoint y=0
+        yx, yy = 0, extent   # green edge at y=+extent, midpoint x=0
+
+        # OpenGL stores matrices column-major; reshape with order='F' so
+        # numpy multiplication matches the GL convention: clip = P · MV · v.
+        mv = np.array(modelview, dtype=np.float64).reshape(4, 4, order="F")
+        proj = np.array(projection, dtype=np.float64).reshape(4, 4, order="F")
+        vx, vy, vw, vh = viewport
 
         w = self.width()
         h = self.height()
-        margin = 12
+
+        def to_screen(wx, wy, wz):
+            """Project a world point to widget pixel coords (x right, y down)."""
+            clip = proj @ (mv @ np.array([wx, wy, wz, 1.0]))
+            if clip[3] == 0.0:
+                return None
+            ndc = clip[:3] / clip[3]
+            sx = (ndc[0] * 0.5 + 0.5) * vw + vx
+            sy = (ndc[1] * 0.5 + 0.5) * vh + vy
+            return sx, h - sy  # flip GL bottom-up to widget top-down
 
         painter = QPainter(self)
         painter.setFont(QFont("Consolas", 14, QFont.Weight.Bold))
@@ -449,11 +440,14 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         def draw(text, color, cx, cy):
             painter.setPen(color)
             tw = fm.horizontalAdvance(text)
-            # cy is the desired vertical center; ascent puts the baseline below it.
             painter.drawText(int(cx - tw / 2), int(cy + fm.ascent() / 2), text)
 
-        draw("X", red, w / 2, margin + fm.ascent() / 2)
-        draw("Y", green, w - margin - fm.horizontalAdvance("Y") / 2, h / 2)
+        x_screen = to_screen(xx, xy, 0)
+        if x_screen is not None:
+            draw("X", red, *x_screen)
+        y_screen = to_screen(yx, yy, 0)
+        if y_screen is not None:
+            draw("Y", green, *y_screen)
         draw("Z", blue, w / 2, h / 2)
         painter.end()
 
