@@ -398,50 +398,63 @@ class Viewport(BlunderMixin, QOpenGLWidget):
         glEnable(GL_LIGHTING)
 
     def _draw_axis_labels(self, modelview, projection, viewport):
-        """Render 'X', 'Y', 'Z' labels in axis colors at the centers of the colored
-        grid edge-lines and at the top of the vertical Z line.
-
-        The colored edges drawn by `_draw_grid` are:
-          * Red   (X): the two lines at x=±extent that run from y=-extent to y=+extent
-          * Green (Y): the two lines at y=±extent that run from x=-extent to x=+extent
-        Each edge's midpoint is therefore on a coordinate axis, at distance `extent`
-        from the origin. The Z label sits at z=extent on the blue vertical line.
+        """Render 'X', 'Y', 'Z' labels in axis colors at fixed window positions:
+        X centered along the top edge, Y centered along the right edge, Z at the
+        window center.
         """
         from PySide6.QtGui import QPainter, QFont, QColor
 
-        extent = self._GRID_EXTENT
         red = QColor(204, 51, 51)
         green = QColor(51, 204, 51)
         blue = QColor(102, 128, 255)
-        # Each entry: (world midpoint of the line being labeled, glyph, color)
-        labels = [
-            ((extent, 0, 0), "X", red),
-            ((-extent, 0, 0), "X", red),
-            ((0, extent, 0), "Y", green),
-            ((0, -extent, 0), "Y", green),
-            ((0, 0, extent), "Z", blue),
-        ]
 
-        # OpenGL stores matrices column-major; reshape with order='F' so
-        # numpy multiplication matches the GL convention: clip = P · MV · v.
-        mv = np.array(modelview, dtype=np.float64).reshape(4, 4, order="F")
-        proj = np.array(projection, dtype=np.float64).reshape(4, 4, order="F")
-        vx, vy, vw, vh = viewport
+        # # --- World-space placement (commented out) ---
+        # # Project the midpoint of each colored grid edge-line into screen
+        # # space, so labels track the camera. Re-enable to label the actual
+        # # geometry instead of the window edges.
+        # extent = self._GRID_EXTENT
+        # labels = [
+        #     ((extent, 0, 0), "X", red),
+        #     ((-extent, 0, 0), "X", red),
+        #     ((0, extent, 0), "Y", green),
+        #     ((0, -extent, 0), "Y", green),
+        #     ((0, 0, extent), "Z", blue),
+        # ]
+        # # OpenGL stores matrices column-major; reshape with order='F' so
+        # # numpy multiplication matches the GL convention: clip = P · MV · v.
+        # mv = np.array(modelview, dtype=np.float64).reshape(4, 4, order="F")
+        # proj = np.array(projection, dtype=np.float64).reshape(4, 4, order="F")
+        # vx, vy, vw, vh = viewport
+        # widget_h = self.height()
+        # for (wx, wy, wz), text, color in labels:
+        #     clip = proj @ (mv @ np.array([wx, wy, wz, 1.0]))
+        #     if clip[3] == 0.0:
+        #         continue
+        #     ndc = clip[:3] / clip[3]
+        #     if not (-1.0 <= ndc[2] <= 1.0):
+        #         continue  # behind the camera or past the far plane
+        #     sx = (ndc[0] * 0.5 + 0.5) * vw + vx
+        #     sy = (ndc[1] * 0.5 + 0.5) * vh + vy
+        #     painter.setPen(color)
+        #     painter.drawText(int(sx), widget_h - int(sy), text)
+
+        w = self.width()
+        h = self.height()
+        margin = 12
 
         painter = QPainter(self)
-        painter.setFont(QFont("Consolas", 12, QFont.Weight.Bold))
-        widget_h = self.height()
-        for (wx, wy, wz), text, color in labels:
-            clip = proj @ (mv @ np.array([wx, wy, wz, 1.0]))
-            if clip[3] == 0.0:
-                continue
-            ndc = clip[:3] / clip[3]
-            if not (-1.0 <= ndc[2] <= 1.0):
-                continue  # behind the camera or past the far plane
-            sx = (ndc[0] * 0.5 + 0.5) * vw + vx
-            sy = (ndc[1] * 0.5 + 0.5) * vh + vy
+        painter.setFont(QFont("Consolas", 14, QFont.Weight.Bold))
+        fm = painter.fontMetrics()
+
+        def draw(text, color, cx, cy):
             painter.setPen(color)
-            painter.drawText(int(sx), widget_h - int(sy), text)
+            tw = fm.horizontalAdvance(text)
+            # cy is the desired vertical center; ascent puts the baseline below it.
+            painter.drawText(int(cx - tw / 2), int(cy + fm.ascent() / 2), text)
+
+        draw("X", red, w / 2, margin + fm.ascent() / 2)
+        draw("Y", green, w - margin - fm.horizontalAdvance("Y") / 2, h / 2)
+        draw("Z", blue, w / 2, h / 2)
         painter.end()
 
     def _draw_mesh(self):
