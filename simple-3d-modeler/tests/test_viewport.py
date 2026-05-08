@@ -6,8 +6,8 @@ from unittest.mock import patch, MagicMock, PropertyMock
 import numpy as np
 import pytest
 
-from PySide6.QtCore import Qt, QPoint, QPointF
-from PySide6.QtGui import QMouseEvent, QWheelEvent
+from PySide6.QtCore import Qt, QPoint, QPointF, QEvent
+from PySide6.QtGui import QMouseEvent, QWheelEvent, QKeyEvent
 from PySide6.QtTest import QTest
 
 from viewport import Camera, Viewport, _quat_rotate_vec
@@ -299,3 +299,125 @@ class TestKeybindingActions:
         assert abs(vp.camera.yaw - 45.0) < 5.0
         assert abs(vp.camera.pitch - 30.0) < 5.0
         assert vp.camera.distance == default_dist
+
+
+class TestShiftHeldAxis:
+    """Holding Shift in the viewport should reveal the blue Z line plus the
+    X / Y / Z labels. The on-screen visual is hard to assert without a real
+    GL context, so these tests pin the underlying `_show_turntable_axis`
+    flag — paintGL gates both the Z-line draw and the label draw on it."""
+
+    def _key(self, event_type, key, modifiers=Qt.KeyboardModifier.NoModifier):
+        return QKeyEvent(event_type, key, modifiers)
+
+    def _mouse(self, event_type, pos, button, modifiers):
+        return QMouseEvent(
+            event_type, QPointF(pos[0], pos[1]), button, button, modifiers,
+        )
+
+    def test_axis_initially_hidden(self, qapp):
+        vp = Viewport()
+        assert vp._show_turntable_axis is False
+
+    def test_shift_press_shows_axis(self, qapp):
+        vp = Viewport()
+        vp.keyPressEvent(self._key(
+            QEvent.Type.KeyPress, Qt.Key.Key_Shift, Qt.KeyboardModifier.ShiftModifier,
+        ))
+        assert vp._show_turntable_axis is True
+
+    def test_shift_release_hides_axis(self, qapp):
+        vp = Viewport()
+        vp.keyPressEvent(self._key(
+            QEvent.Type.KeyPress, Qt.Key.Key_Shift, Qt.KeyboardModifier.ShiftModifier,
+        ))
+        vp.keyReleaseEvent(self._key(
+            QEvent.Type.KeyRelease, Qt.Key.Key_Shift, Qt.KeyboardModifier.NoModifier,
+        ))
+        assert vp._show_turntable_axis is False
+
+    def test_non_shift_key_does_not_show_axis(self, qapp):
+        vp = Viewport()
+        vp.keyPressEvent(self._key(QEvent.Type.KeyPress, Qt.Key.Key_A))
+        assert vp._show_turntable_axis is False
+
+    def test_turntable_drag_toggles_axis(self, qapp):
+        """Shift+Right-click drag also reveals the axis (same flag, different trigger)."""
+        vp = Viewport()
+        press = self._mouse(
+            QMouseEvent.Type.MouseButtonPress, (100, 100),
+            Qt.MouseButton.RightButton, Qt.KeyboardModifier.ShiftModifier,
+        )
+        vp.mousePressEvent(press)
+        assert vp._show_turntable_axis is True
+
+        release = self._mouse(
+            QMouseEvent.Type.MouseButtonRelease, (100, 100),
+            Qt.MouseButton.RightButton, Qt.KeyboardModifier.ShiftModifier,
+        )
+        vp.mouseReleaseEvent(release)
+        assert vp._show_turntable_axis is False
+
+    def test_orbit_drag_does_not_show_axis(self, qapp):
+        """Plain right-click drag (no Shift) is orbit, not turntable — axis stays hidden."""
+        vp = Viewport()
+        press = self._mouse(
+            QMouseEvent.Type.MouseButtonPress, (100, 100),
+            Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier,
+        )
+        vp.mousePressEvent(press)
+        assert vp._show_turntable_axis is False
+
+    def test_axis_labels_use_grid_extent(self, qapp):
+        """The label code shares `_GRID_EXTENT` with the grid so changing the
+        grid size moves the X/Y label anchors with it. Verified by reading the
+        viewport source — both `_draw_grid` and `_draw_axis_labels` reference
+        `self._GRID_EXTENT` rather than a private literal."""
+        from pathlib import Path
+        src = Path(__file__).resolve().parent.parent / "viewport.py"
+        text = src.read_text()
+        # _draw_grid line and _draw_axis_labels line should both pull from _GRID_EXTENT
+        grid_block = text.split("def _draw_grid", 1)[1].split("def _draw_turntable_axis", 1)[0]
+        labels_block = text.split("def _draw_axis_labels", 1)[1].split("def _draw_mesh", 1)[0]
+        assert "self._GRID_EXTENT" in grid_block
+        assert "self._GRID_EXTENT" in labels_block
+
+    def test_paintgl_renders_when_shift_held(self, qapp):
+        """When the axis flag is on, paintGL should hit `_draw_turntable_axis`
+        and `_draw_axis_labels`. We mock both plus the GL state-getters so the
+        method runs without a real context."""
+        from unittest.mock import patch
+        vp = Viewport()
+        vp._show_turntable_axis = True
+
+        with patch.object(vp, "_draw_turntable_axis") as draw_axis, \
+             patch.object(vp, "_draw_axis_labels") as draw_labels, \
+             patch.object(vp, "_draw_grid"), \
+             patch.object(vp, "_draw_supported_formats"), \
+             patch("viewport.glClear"), \
+             patch("viewport.glLoadIdentity"), \
+             patch("viewport.glGetDoublev", return_value=[0.0] * 16), \
+             patch("viewport.glGetIntegerv", return_value=[0, 0, 100, 100]), \
+             patch.object(vp.camera, "apply"):
+            vp.paintGL()
+
+        draw_axis.assert_called_once()
+        draw_labels.assert_called_once()
+
+    def test_paintgl_skips_axis_when_shift_not_held(self, qapp):
+        """Without Shift, neither the Z line nor the labels should draw."""
+        from unittest.mock import patch
+        vp = Viewport()
+        vp._show_turntable_axis = False
+
+        with patch.object(vp, "_draw_turntable_axis") as draw_axis, \
+             patch.object(vp, "_draw_axis_labels") as draw_labels, \
+             patch.object(vp, "_draw_grid"), \
+             patch.object(vp, "_draw_supported_formats"), \
+             patch("viewport.glClear"), \
+             patch("viewport.glLoadIdentity"), \
+             patch.object(vp.camera, "apply"):
+            vp.paintGL()
+
+        draw_axis.assert_not_called()
+        draw_labels.assert_not_called()
