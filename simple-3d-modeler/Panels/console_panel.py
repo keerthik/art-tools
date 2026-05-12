@@ -12,7 +12,7 @@ import sys
 import traceback
 
 from PySide6.QtCore import Qt, QObject, Signal
-from PySide6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
+from PySide6.QtGui import QAction, QColor, QFont, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QVBoxLayout, QTextEdit
 
 from Panels.panel_base import BlunderWidget
@@ -76,6 +76,12 @@ class Console(BlunderWidget):
             "QTextEdit { background-color: #1e1e1e; color: #c8c8c8; "
             "border: none; }"
         )
+        self._text_edit.setContextMenuPolicy(
+            Qt.ContextMenuPolicy.CustomContextMenu
+        )
+        self._text_edit.customContextMenuRequested.connect(
+            self._show_context_menu
+        )
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -111,7 +117,20 @@ class Console(BlunderWidget):
         """Programmatically log an error message."""
         self._append(message + "\n", self.COLOR_ERROR_TYPE)
 
+    def clear(self):
+        """Empty all log output."""
+        self._text_edit.clear()
+        self._in_traceback = False
+
     # --- Internal ---
+
+    def _show_context_menu(self, pos):
+        menu = self._text_edit.createStandardContextMenu()
+        menu.addSeparator()
+        clear_action = QAction("Clear", menu)
+        clear_action.triggered.connect(self.clear)
+        menu.addAction(clear_action)
+        menu.exec(self._text_edit.viewport().mapToGlobal(pos))
 
     def _on_text(self, text: str, stream_name: str):
         if stream_name == "stderr":
