@@ -8,15 +8,11 @@ A lightweight Python GUI tool for simple 3D modeling, aimed at game development 
 - FBX (binary) and Blender `.blend` file loading with unlit/lit mesh display
 - Project files (`.blunder`) — operation history with undo/redo and editable past ops; replay regenerates the scene. May reference Python scripts holding parametric definitions.
 - Parametric `.blx` scripts — Python-syntax scripts that build meshes via a small `Mesh` API (`cube`, `box`, `cylinder`, `translate`, `rotate`, `merge`) and hand the result to `scene.set(...)`. Double-click a registered script in the Explorer to append a `parametric.run_script` op; the file is re-read on every replay so on-disk edits propagate.
-- Dockable panel system (viewport, outliner, explorer, properties, console). The Outliner panel lists the current project's operation stack with the redo tail dimmed; the Explorer panel lists every external file (referenced by `mesh.load` ops) and registered script in the project. Each Explorer group has a dim `[new file]` / `[new script]` row at the top: `[new file]` opens a file picker and symlinks the chosen file into the project directory; `[new script]` creates an empty `.blx` file (`script.blx`, `script_1.blx`, ...) next to the project file and registers it as a script. Double-clicking an existing script row runs it through the parametric runtime.
-- Console panel with colored Python traceback output and captured stdout/stderr; right-click for a context menu with **Clear** to empty the log
+- Dockable panel system — see the [Panels](#panels) index for per-panel interactions
 - Pluggable file format system — add new formats by dropping a module into `FileInterfaces/`
-- Supported formats shown in viewport when no file is loaded
 - VS Code-style keybindings via `assets/config/keybindings.json` with per-axis scale factors
 - Operation catalog (`assets/defaults/operations.json`) groups all tool operations by category and flags which ones are recorded in the project file
 - User preferences (`assets/config/preferences.json`) for zoom/pan/rotate speed and default camera
-- **View > Lit** toggle for soft lighting (high ambient, no specular)
-- **R** key resets viewport to configurable default camera
 - Workspace persistence (last project, last imported file, last folder, window/dock layout)
 
 ### Planned
@@ -80,15 +76,15 @@ ASCII FBX files are not supported by the FBX loader. To convert an ASCII FBX to 
 python -m tools.ascii_fbx_to_binary input.fbx.ascii output.fbx
 ```
 
-### Viewport Controls
+### Panels
 
-Default bindings (customizable via **File > Keybindings**):
+Per-panel specs (interactions, display rules) live under [`docs/`](docs/):
 
-- **Right-click drag** — Rotate (scales with mouse.x, mouse.y)
-- **Shift (held)** — Show blue Z-axis line plus colored **X/Y/Z** labels at the grid edges and the top of the Z line
-- **Shift+Right-click drag** — Turntable (yaw only, maintains pitch)
-- **Middle-click drag** — Pan (scales with mouse.x)
-- **Scroll wheel** — Zoom (scales with mouse.scroll_y)
+- [Viewport](docs/viewport.md) — orbit / pan / zoom / reset, shift-held axis indicator, lit toggle
+- [Outliner](docs/outliner.md) — operation history list with redo-tail dimming
+- [Explorer](docs/explorer.md) — referenced files + registered scripts; `[new file]` / `[new script]` rows; double-click to run a script
+- [Console](docs/console.md) — captured stdout/stderr with colored tracebacks; right-click **Clear**
+- [Properties](docs/properties.md) — placeholder (no current interactions)
 
 ### Configuration model
 
