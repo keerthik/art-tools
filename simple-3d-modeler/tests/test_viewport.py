@@ -564,3 +564,40 @@ class TestShiftHeldAxis:
             "un-`end()`-ed (\"Cannot destroy paint device that is being "
             f"painted\"). Offending calls: {overflowed}"
         )
+
+    def test_axis_labels_bracket_painter_with_pushpop_attrib(self, qapp):
+        """QPainter on a QOpenGLWidget reconfigures GL state (lighting,
+        material, depth) for its own 2D backend and does not restore it.
+
+        Without bracketing, the lit-mesh path on subsequent paintGL calls
+        runs against whatever QPainter left behind — manifesting as
+        incorrect backface shading in lit mode after Shift was first held.
+        The fix: wrap the painter use with
+        ``glPushAttrib(GL_ALL_ATTRIB_BITS)`` / ``glPopAttrib()`` so all
+        server-side enables/lighting/material/blend state get restored
+        after ``painter.end()``.
+        """
+        vp = Viewport()
+
+        # Identity modelview + a simple projection; chosen so to_screen
+        # produces well-formed (non-overflow) coordinates and the painter
+        # path actually runs to completion.
+        mv = [1.0, 0.0, 0.0, 0.0,
+              0.0, 1.0, 0.0, 0.0,
+              0.0, 0.0, 1.0, 0.0,
+              0.0, 0.0, -20.0, 1.0]
+        proj = [1.0, 0.0, 0.0, 0.0,
+                0.0, 1.0, 0.0, 0.0,
+                0.0, 0.0, -1.0, -1.0,
+                0.0, 0.0, -0.02, 0.0]
+        viewport_dims = [0, 0, 800, 600]
+
+        captured: list = []
+        with patch("PySide6.QtGui.QPainter", self._recording_painter_class(captured)), \
+             patch("viewport.glPushAttrib") as push, \
+             patch("viewport.glPopAttrib") as pop:
+            vp._draw_axis_labels(mv, proj, viewport_dims)
+
+        from viewport import GL_ALL_ATTRIB_BITS
+        push.assert_called_once_with(GL_ALL_ATTRIB_BITS)
+        pop.assert_called_once_with()

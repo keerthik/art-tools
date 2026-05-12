@@ -16,6 +16,7 @@ from OpenGL.GL import (
     glTranslatef, glRotatef, glScalef, glBegin, glEnd, glVertex3fv, glNormal3fv,
     glColor3f, glColor4f, glLineWidth, glRasterPos2f,
     glGetDoublev, glGetIntegerv,
+    glPushAttrib, glPopAttrib, GL_ALL_ATTRIB_BITS,
     GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT, GL_DEPTH_TEST, GL_LIGHTING,
     GL_LIGHT0, GL_TRIANGLES, GL_LINES, GL_MODELVIEW, GL_PROJECTION,
     GL_MODELVIEW_MATRIX, GL_PROJECTION_MATRIX, GL_VIEWPORT,
@@ -438,6 +439,12 @@ class Viewport(BlunderMixin, QOpenGLWidget):
             sy = (ndc[1] * 0.5 + 0.5) * vh + vy
             return sx, h - sy  # flip GL bottom-up to widget top-down
 
+        # QPainter on a QOpenGLWidget reconfigures lighting/material/depth
+        # state for its 2D backend and doesn't restore it. Bracket with
+        # glPushAttrib/glPopAttrib so the next paintGL pass sees the same
+        # state we set up in initializeGL — without this, lit-mesh shading
+        # breaks the first time Shift is held.
+        glPushAttrib(GL_ALL_ATTRIB_BITS)
         painter = QPainter(self)
         try:
             painter.setFont(QFont("Consolas", 14, QFont.Weight.Bold))
@@ -457,6 +464,7 @@ class Viewport(BlunderMixin, QOpenGLWidget):
             draw("Z", blue, w / 2, h / 2)
         finally:
             painter.end()
+            glPopAttrib()
 
     def _draw_mesh(self):
         """Render the loaded mesh, lit or unlit depending on the toggle."""
@@ -513,12 +521,19 @@ class Viewport(BlunderMixin, QOpenGLWidget):
     def _render_text(self, x: float, y: float, text: str):
         """Render a string using QPainter-based bitmap fallback."""
         from PySide6.QtGui import QPainter, QFont, QColor
+        # Same rationale as _draw_axis_labels: QPainter clobbers
+        # fixed-function GL state; restore it so later paint passes are
+        # unaffected.
+        glPushAttrib(GL_ALL_ATTRIB_BITS)
         painter = QPainter(self)
-        painter.setPen(QColor(150, 150, 150))
-        painter.setFont(QFont("Consolas", 10))
-        # QPainter y-axis is top-down; OpenGL is bottom-up
-        painter.drawText(int(x), self.height() - int(y), text)
-        painter.end()
+        try:
+            painter.setPen(QColor(150, 150, 150))
+            painter.setFont(QFont("Consolas", 10))
+            # QPainter y-axis is top-down; OpenGL is bottom-up
+            painter.drawText(int(x), self.height() - int(y), text)
+        finally:
+            painter.end()
+            glPopAttrib()
 
     # --- Input handling ---
 
